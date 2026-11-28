@@ -9,6 +9,7 @@
 
 const { default: AxeBuilder } = require("@axe-core/playwright");
 const { test, expect } = require("./helpers/demo");
+const { inkBox } = require("./helpers/pixels");
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -131,6 +132,64 @@ test("a card: its head, its lines, its route, its status, its bar, the app's row
     await expect(route.locator(".kit-card-arrow")).toHaveText("arrow_forward");
     await expect(route.locator(".kit-card-arrow")).toHaveAttribute("aria-hidden", "true");
     await expect(main.locator("#made .kit-card-head button")).toHaveCount(0);
+});
+
+/** The route's select showing one option with this text. */
+const showOption = (page, text) => page.locator("#made select").evaluate((select, text) => {
+    select.replaceChildren(new Option(text, "only"));
+}, text);
+
+/**
+ * Where something in the route is drawn, in the page's pixels: its ink. For
+ * the select, its text alone (its arrow taken away while it's read) or its
+ * arrow alone (an empty option).
+ */
+async function inkOf(page, selector, { textOnly = false } = {}) {
+    const locator = page.locator(selector);
+    if (textOnly) await locator.evaluate((el) => { el.style.backgroundImage = "none"; });
+    const box = await locator.boundingBox();
+    const { ink } = await inkBox(page, locator, { threshold: 60 });
+    if (textOnly) await locator.evaluate((el) => { el.style.backgroundImage = ""; });
+    return { left: box.x + ink.left, right: box.x + ink.right, top: box.y + ink.top, bottom: box.y + ink.bottom, middle: box.y + (ink.top + ink.bottom) / 2 };
+}
+
+test("a long option in the route's select stops short of its arrow (#80)", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    for (const shape of ["label", "from"]) {
+        await main.evaluate(() => window.made?.element.remove());
+        await buildCard(main, shape === "from" ? { route: "from" } : {});
+        await draw(main, { status: { text: "Ready", tone: "ready" } });
+        await showOption(main, "");
+        const arrow = await inkOf(main, "#made select");
+        await showOption(main, "Example Drop (default), on a server whose name runs on well past the select");
+        const text = await inkOf(main, "#made select", { textOnly: true });
+        // The text is cut off a few pixels before the arrow starts, not under it.
+        expect(arrow.right - arrow.left, `${shape}: the arrow alone`).toBeLessThan(16);
+        expect(arrow.left - text.right, `${shape}: the gap between the text and the arrow`).toBeGreaterThanOrEqual(3);
+    }
+});
+
+test("the route's label, or its \"MP4 →\", sits on the line of the select's text (#80)", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    // Capitals with nothing below the line, so each ink's bottom is its baseline.
+    await buildCard(main);
+    await draw(main, { status: { text: "Ready", tone: "ready" } });
+    await showOption(main, "NAS");
+    let text = await inkOf(main, "#made select", { textOnly: true });
+    const label = await inkOf(main, "#made .kit-card-route-label");
+    expect(Math.abs(label.bottom - text.bottom), "the label's baseline against the text's").toBeLessThan(0.5);
+
+    await main.evaluate(() => window.made.element.remove());
+    await buildCard(main, { route: "from" });
+    await draw(main, { status: { text: "Ready", tone: "ready" } });
+    await showOption(main, "NAS");
+    text = await inkOf(main, "#made select", { textOnly: true });
+    const from = await inkOf(main, "#made .kit-card-from");
+    const arrow = await inkOf(main, "#made .kit-card-arrow");
+    expect(Math.abs(from.bottom - text.bottom), "\"MP4\"'s baseline against the text's").toBeLessThan(0.5);
+    // The arrow sits across the middle of the letters either side of it.
+    expect(Math.abs(arrow.middle - text.middle), "the arrow's middle against the text's").toBeLessThan(1);
+    expect(Math.abs(arrow.middle - from.middle), "the arrow's middle against \"MP4\"'s").toBeLessThan(1);
 });
 
 test("update() draws the whole state each time: what's left out is hidden, a name renames everything, route: false hides the route", async ({ demo }) => {
