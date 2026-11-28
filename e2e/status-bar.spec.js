@@ -156,9 +156,32 @@ test("an item is a button named by its label and its content, with aria-haspopup
     });
     expect(look.border).toBe("0px");
     expect(look.background).toMatch(/^rgba\(13, 110, 253, 0\.04\)$/);
-    expect(look.height).toBe(22);
+    expect(look.height).toBe(21);
     await item.click();
     await expect(item).toHaveAttribute("aria-expanded", "false");
+});
+
+test("an item and its focus ring sit on whole pixels, the ring between the bar's line and the window's edge", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(() => window.demoShell.statusBar.show(true));
+    await main.getByRole("button", { name: "Controls", exact: true }).click();
+    await main.getByLabel("A text field").focus();
+    await main.keyboard.press("Tab");
+    const item = main.locator("#kit-statusbar-checks");
+    await expect(item).toBeFocused();
+    const at = await item.evaluate((button) => {
+        const style = getComputedStyle(button);
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const bar = button.closest(".kit-statusbar");
+        const line = parseFloat(getComputedStyle(bar).borderTopWidth);
+        const { top, bottom } = button.getBoundingClientRect();
+        return { top, bottom, ring, barTop: bar.getBoundingClientRect().top + line, windowBottom: innerHeight };
+    });
+    expect(at.ring).toBe(2);
+    // Whole pixels: a ring on a half pixel is anti-aliased, and its clipped corners drawn differently run to run.
+    expect(Number.isInteger(at.top) && Number.isInteger(at.bottom), JSON.stringify(at)).toBe(true);
+    expect(at.top - at.ring, "the ring's top against the bar's line").toBeGreaterThanOrEqual(at.barTop);
+    expect(at.bottom + at.ring, "the ring's bottom against the window's edge").toBeLessThanOrEqual(at.windowBottom);
 });
 
 test("the panel opens on a click, Enter or Space, over its item, takes the focus, and holds the app's own elements beside Close", async ({ demo }) => {
