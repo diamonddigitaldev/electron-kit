@@ -10,20 +10,25 @@
 #      .md, .json, .csv, the entry and both shortcuts are taken away.
 #   3. Installed again as an update does it (--updated), with no options: the
 #      choices kept from step 2, so nothing comes back, and the app's settings
-#      and logs (%APPDATA%\<app>, seeded with a marker file) are kept.
+#      and logs (%APPDATA%\<app>, seeded with a marker file) are kept, and so is
+#      the folder its uninstaller always removes (uninstall.alwaysRemove's
+#      Downloaded Data, seeded with a file in a folder of its own).
 #   4. Installed again with no Start menu shortcut and --force-run: the app
 #      starts all the same, from its own exe.
 #   5. The kept shortcut choices removed from the registry, then installed
 #      again: both shortcuts are made, as on a fresh install.
 #   6. Uninstalled: everything the installer added is gone, the shortcuts and
 #      the updater's cache too (electron-builder's install copies itself there),
-#      but not the app's settings and logs: a silent uninstall keeps them.
-#      Then installed and uninstalled again with --delete-app-data: they're gone.
+#      and Downloaded Data with "Also remove settings and logs" unticked, but not
+#      the app's settings and logs: a silent uninstall keeps them. Then
+#      installed and uninstalled again with --delete-app-data (the box ticked,
+#      silently): they're gone, Downloaded Data with them.
 #   7. Run as an administrator only (CI): installed for everyone, then again
 #      without shortcuts, then with no options, which upgrades that copy and
 #      never adds one for one person; then the shortcut choices removed and
-#      installed again; then uninstalled. Its shortcuts are the common
-#      Desktop's and Start menu's.
+#      installed again; then uninstalled, which removes Downloaded Data from
+#      the person's own app data but keeps their settings and logs. Its
+#      shortcuts are the common Desktop's and Start menu's.
 #
 # Usage: pwsh scripts/check-installer.ps1 -Setup demo/dist/electron-kit-Demo-0.0.0.exe
 
@@ -36,6 +41,9 @@ $Cache = Join-Path $env:LOCALAPPDATA "electron-kit-demo-updater"
 # The app's settings and logs, and a file standing for them.
 $Data = Join-Path $env:APPDATA $Name
 $Marker = Join-Path $Data "check-installer.marker"
+# The folder its uninstaller always removes (demo/electron-builder.cjs's uninstall.alwaysRemove), and a file deep in it.
+$Downloaded = Join-Path $Data "Downloaded Data"
+$DownloadedFile = Join-Path $Downloaded "2026-11\data.bin"
 $Types = @("txt", "md", "json", "csv")
 # Each scope's Desktop and Start menu; the shortcut goes in the house's folder (builder/base.json's menuCategory).
 $Folders = @{
@@ -127,6 +135,13 @@ function CheckShortcuts([string]$hive, [bool]$desktop, [bool]$startMenu) {
     }
 }
 
+# The app's settings and logs, and the folder its uninstaller always removes.
+function SeedData {
+    New-Item -ItemType Directory -Force -Path $Data, (Split-Path $DownloadedFile) | Out-Null
+    Set-Content -LiteralPath $Marker -Value "seeded"
+    Set-Content -LiteralPath $DownloadedFile -Value "downloaded"
+}
+
 # As if the install had never asked: its next install starts with both boxes ticked.
 function ForgetShortcuts([string]$hive) {
     Write-Host "--- The kept shortcut choices removed"
@@ -142,13 +157,13 @@ Install @("/FILETYPES=txt", "/NOCONTEXTMENU", "/NODESKTOPSHORTCUT", "/NOSTARTMEN
 CheckState "HKCU" @("txt") $false
 CheckShortcuts "HKCU" $false $false
 
-New-Item -ItemType Directory -Force -Path $Data | Out-Null
-Set-Content -LiteralPath $Marker -Value "seeded"
+SeedData
 Install @("--updated")
 CheckState "HKCU" @("txt") $false
 CheckShortcuts "HKCU" $false $false
 Check (Test-Path -LiteralPath $Cache) "an update keeps the updater's cache"
 Check (Test-Path -LiteralPath $Marker) "an update keeps the app's settings and logs"
+Check (Test-Path -LiteralPath $DownloadedFile) "an update keeps the folder its uninstaller always removes"
 
 # The finish page's Run starts the app the same way; --force-run is its silent form.
 Install @("/NOSTARTMENUSHORTCUT", "--force-run")
@@ -178,10 +193,13 @@ CheckShortcuts "HKCU" $false $false
 Check (-not (Test-Path -LiteralPath "HKCU:\Software\Diamond Digital Development\$Key")) "HKCU has nothing of the app's left under Diamond Digital Development"
 Check (-not (Test-Path -LiteralPath $Cache)) "uninstalling takes the updater's cache away"
 Check (Test-Path -LiteralPath $Marker) "a silent uninstall keeps the app's settings and logs"
+Check (-not (Test-Path -LiteralPath $Downloaded)) "an uninstall with the box unticked takes away the folder it always removes"
 
 Install @()
+SeedData
 UninstallFrom "HKCU" @("--delete-app-data")
 Check (-not (Test-Path -LiteralPath $Data)) "an uninstall with --delete-app-data takes the app's settings and logs away"
+Check (-not (Test-Path -LiteralPath $Downloaded)) "an uninstall with the box ticked takes away the folder it always removes"
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if ($admin) {
@@ -198,7 +216,10 @@ if ($admin) {
     ForgetShortcuts "HKLM"
     Install @()
     CheckShortcuts "HKLM" $true $true
+    SeedData
     UninstallFrom "HKLM"
+    Check (-not (Test-Path -LiteralPath $Downloaded)) "uninstalling for everyone takes away the folder it always removes, from the person's own app data"
+    Check (Test-Path -LiteralPath $Marker) "uninstalling for everyone silently keeps the person's settings and logs"
     CheckState "HKLM" @() $false
     CheckShortcuts "HKLM" $false $false
     Check (-not (Test-Path -LiteralPath $Cache)) "uninstalling for everyone takes the updater's cache away too"

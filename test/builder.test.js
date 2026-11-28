@@ -114,6 +114,8 @@ test("the demo builds with config(), and publishes to the local update server it
     assert.deepEqual(demo.publish, { provider: "generic", url: "http://127.0.0.1:47613/" });
     assert.equal(demo.extraMetadata.desktopName, "com.diamonddigitaldev.electronkitdemo.desktop");
     assert.deepEqual(demo.linux.mimeTypes, ["text/plain", "text/markdown", "application/json", "text/csv"]);
+    // scripts/check-installer.ps1 checks its uninstaller removes this folder.
+    assert.ok(fs.readFileSync(demo.nsis.include, "utf8").includes('!insertmacro KitRemoveFolder "$APPDATA\\${APP_FILENAME}\\Downloaded Data"'));
     // Made from the demo's own icon, though this test runs in another folder.
     assert.notEqual(process.cwd(), path.join(__dirname, "..", "demo"));
     assert.ok(fs.statSync(demo.nsis.installerSidebar).size > 0);
@@ -456,6 +458,69 @@ test("the uninstaller: the box ticked, or --delete-app-data, removes the app's d
     // Tried again for a moment while something still holds a file just deleted.
     const folder = script.slice(script.indexOf("!macro KitRemoveFolder"));
     assert.match(folder, /\$\{do\}\r\n    RMDir \/r "\$\{FOLDER\}"\r\n    \$\{ifNot\} \$\{FileExists\} "\$\{FOLDER\}\\\*\.\*"\r\n    \$\{orIf\} \$R2 >= 10\r\n      \$\{break\}[\s\S]*Sleep 500\r\n  \$\{loop\}/);
+});
+
+test("the uninstaller: the folders the app names in uninstall.alwaysRemove go on every uninstall, box ticked or not, in each of its data folders; never on an update", () => {
+    const script = installerScript({ productName: "App", fileTypes: [], alwaysRemove: ["Location Data", "Cache $1"] });
+    const uninstall = script.slice(script.indexOf("!macro customUnInstall"), script.indexOf("!macro KitRemoveFolder"));
+    // Inside the update's check, and before (outside) the box's: nothing asks first.
+    const always = uninstall.slice(0, uninstall.indexOf("    ClearErrors"));
+    assert.match(always, /^!macro customUnInstall\r\n  \$\{ifNot\} \$\{isUpdated\}\r\n/);
+    assert.doesNotMatch(always, /KitRemoveData/);
+    // The person's own app data, even for everyone, as the box's removal is.
+    assert.match(always, /    \$\{if\} \$installMode == "all"\r\n      SetShellVarContext current\r\n    \$\{endIf\}\r\n/);
+    assert.match(always, /    \$\{if\} \$installMode == "all"\r\n      SetShellVarContext all\r\n    \$\{endIf\}\r\n$/);
+    for (const name of ["Location Data", "Cache $$1"]) {
+        assert.ok(always.includes(`    !insertmacro KitRemoveFolder "$APPDATA\\\${APP_FILENAME}\\${name}"`), name);
+        assert.ok(always.includes(`    !ifdef APP_PRODUCT_FILENAME\r\n      !insertmacro KitRemoveFolder "$APPDATA\\\${APP_PRODUCT_FILENAME}\\${name}"\r\n    !endif`), name);
+        assert.ok(always.includes(`    !ifdef APP_PACKAGE_NAME\r\n      !insertmacro KitRemoveFolder "$APPDATA\\\${APP_PACKAGE_NAME}\\${name}"\r\n    !endif`), name);
+    }
+    // The box's removal is as it was.
+    assert.equal(uninstall.slice(uninstall.indexOf("    ClearErrors")), installerScript({ productName: "App", fileTypes: [] }).match(/    ClearErrors\r\n    \$\{GetParameters\}[\s\S]*?(?=!macro KitRemoveFolder)/)[0]);
+    // Without it, no folder is removed unasked.
+    assert.doesNotMatch(installerScript({ productName: "App", fileTypes: [] }), /KitRemoveFolder "\$APPDATA\\\$\{APP_FILENAME\}\\/);
+});
+
+test("config(): uninstall.alwaysRemove reaches the installer; a name that isn't one folder directly in the app's data is refused before anything is written", () => {
+    const built = config(PKG, { build: BUILD, uninstall: { alwaysRemove: ["Location Data"] } });
+    assert.ok(fs.readFileSync(built.nsis.include, "utf8").includes('!insertmacro KitRemoveFolder "$APPDATA\\${APP_FILENAME}\\Location Data"'));
+    assert.doesNotThrow(() => config(PKG, { build: BUILD, uninstall: { alwaysRemove: [] } }));
+    assert.doesNotThrow(() => config(PKG, { build: BUILD, uninstall: { alwaysRemove: ["GPUCache", ".cache", "a..b"] } }));
+
+    const MARK = "kit-refused-folder";
+    const cases = [
+        [{ alwaysRemove: "Location Data" }, /uninstall\.alwaysRemove must be a list of folders/],
+        [["Location Data"], /uninstall must be \{ alwaysRemove \}/],
+        [null, /uninstall must be \{ alwaysRemove \}/],
+        [{ alwaysRemove: [MARK], keep: [] }, /uninstall\.keep isn't an option\. It takes alwaysRemove\./],
+        [{ alwaysRemove: [""] }, /alwaysRemove\[0\] must be a folder's name/],
+        [{ alwaysRemove: ["  "] }, /alwaysRemove\[0\] must be a folder's name/],
+        [{ alwaysRemove: [7] }, /alwaysRemove\[0\] must be a folder's name/],
+        [{ alwaysRemove: [`${MARK}\\Data`] }, /alwaysRemove\[0\], "kit-refused-folder\\\\Data", must be one folder directly in the app's data[^]*no \\ or \//],
+        [{ alwaysRemove: [`Location Data/${MARK}`] }, /must be one folder directly in the app's data/],
+        [{ alwaysRemove: ["ok", ".."] }, /alwaysRemove\[1\], "\.\.", must be one folder directly/],
+        [{ alwaysRemove: ["."] }, /must be one folder directly/],
+        [{ alwaysRemove: [`..\\${MARK}`] }, /must be one folder directly/],
+        [{ alwaysRemove: [`C:\\${MARK}`] }, /must be one folder directly/],
+        [{ alwaysRemove: [`C:${MARK}`] }, /must be one folder directly/],
+        [{ alwaysRemove: [`\\\\server\\${MARK}`] }, /must be one folder directly/],
+        [{ alwaysRemove: [`/${MARK}`] }, /must be one folder directly/],
+        [{ alwaysRemove: [`${MARK}"`] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: [`${MARK}*`] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: [`${MARK}\n`] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: [`${MARK}.`] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: [` ${MARK}`] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: ["NUL"] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: ["com1.txt"] }, /isn't a name Windows gives a folder/],
+        [{ alwaysRemove: [MARK, MARK.toUpperCase()] }, /alwaysRemove\[1\]: "KIT-REFUSED-FOLDER" is listed twice/],
+    ];
+    for (const [uninstall, error] of cases) {
+        assert.throws(() => config(PKG, { build: BUILD, uninstall }), error, JSON.stringify(uninstall));
+    }
+    // Nothing was written for a refused config: no include anywhere names the folder.
+    for (const file of fs.readdirSync(INSTALLER_DIR).filter((name) => name.endsWith(".nsh"))) {
+        assert.ok(!fs.readFileSync(path.join(INSTALLER_DIR, file), "utf8").includes(MARK), file);
+    }
 });
 
 test("config(): the installer's sidebar is made from build.linux.icon in the app's --accent, the same image for the uninstaller", () => {

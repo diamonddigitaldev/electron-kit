@@ -27,6 +27,8 @@ module.exports = config(require("./package.json"), {
         { name: "Video File", ext: ["mp4", "mkv"] },
     ],
     contextMenu: { label: "Convert with <App>", folders: true },
+    // Only if the app keeps data the uninstaller should always remove (below).
+    uninstall: { alwaysRemove: ["Downloaded Data"] },
 });
 ```
 
@@ -140,6 +142,24 @@ and logs" box, unticked. Ticked, it removes the app's folders in the person's ow
 the person left off. A silent uninstall keeps them unless given `--delete-app-data`; an update's uninstall
 always keeps them.
 
+**Folders the uninstaller always removes.** Some of what an app keeps in its data isn't settings or logs
+and shouldn't outlive it, such as data it downloaded. `uninstall.alwaysRemove` names those folders:
+
+```js
+uninstall: { alwaysRemove: ["Location Data"] },
+```
+
+Every uninstall removes each one, whether "Also remove settings and logs" is ticked or not, silent ones
+too, from the same folders the box does (`%APPDATA%\<productName>\Location Data`, and the same in those
+named for the app's file name and its package), even for an install for everyone. An update's uninstall
+never does: electron-builder runs the old version's uninstaller with `--updated` under any install over it,
+the updater's or one run by hand, so the folder is still there after an update. Each name is one folder
+directly in the app's data, as Windows would name it: `config()` refuses a name with `\` or `/`, `..`, a
+drive, or a character Windows doesn't take, before it writes the installer. A folder something still holds
+open is tried again for a few seconds, as the box's removal is. On Linux, removing a `.deb` or `.rpm`
+never touches home folders and an AppImage has no uninstall, so the folder stays there: say so in the app's
+own docs.
+
 Silently (`/S`), these choose instead:
 
 | Switch | What it does |
@@ -171,11 +191,11 @@ Where that folder isn't the person's own or can't be written to (on Linux, `/tmp
 user, or root in a container, may have made it), it uses a new folder of its own beside it instead.
 
 The kit's CI installs the demo silently with each choice, reads back what it wrote to the registry and
-the shortcuts it made, and whether the app's data survives an update and each kind of uninstall
-(`scripts/check-installer.ps1`). It then runs the installer and uninstaller with their pages showing, steps
-through them, ticking only "Also remove settings and logs", and keeps a picture of each page for 3 days
-(`scripts/capture-installer.ps1`): a change to a page is looked at there, or by running the script after
-building the demo.
+the shortcuts it made, and checks whether the app's data, and a folder its uninstaller always removes,
+survive an update and each kind of uninstall (`scripts/check-installer.ps1`). It then runs the installer
+and uninstaller with their pages showing, steps through them, ticking only "Also remove settings and
+logs", and keeps a picture of each page for 3 days (`scripts/capture-installer.ps1`): a change to a page
+is looked at there, or by running the script after building the demo.
 
 ### On Linux
 
