@@ -32,8 +32,12 @@ const contrast = require("./contrast");
 const netlog = require("./netlog");
 const { bareAccelerators, describeBare } = require("../main/accelerators");
 
-/** What a sandboxed preload may require. Anything else throws there. */
-const SANDBOX_MODULES = Object.freeze(["electron", "events", "timers", "url"]);
+/**
+ * What a sandboxed preload may require. Anything else throws there. Electron 45
+ * took away the "events", "timers" and "url" shims (and Buffer and
+ * setImmediate), so a preload that used them works on 44 and breaks on 45.
+ */
+const SANDBOX_MODULES = Object.freeze(["electron", "electron/renderer", "electron/common"]);
 
 /**
  * Run a preload in a fresh context, as a sandboxed renderer would.
@@ -86,7 +90,7 @@ function loadPreload(file, stand = {}) {
         if (!SANDBOX_MODULES.includes(name)) {
             throw new Error(`A sandboxed preload can't require "${name}"; only ${SANDBOX_MODULES.join(", ")}.`);
         }
-        return name === "electron" ? electron : require(name);
+        return electron;
     };
 
     const module = { exports: {} };

@@ -8,9 +8,10 @@
 // session, before the window's own preload. A window in any other session or
 // partition never gets it.
 //
-// IMPORTANT: it runs sandboxed, where require() allows only "electron",
-// "events", "timers" and "url". Requiring anything else, even a file beside
-// this one, leaves window.kitAPI undefined with no error in main. So it
+// IMPORTANT: it runs sandboxed, where require() allows only "electron" (and,
+// before Electron 45, "events", "timers" and "url"). Requiring anything else,
+// even a file beside this one, leaves window.kitAPI undefined with no error in
+// main. So it
 // requires "electron" only and inlines its channel names below;
 // test/preload.test.js checks they still match main/channels.js.
 
