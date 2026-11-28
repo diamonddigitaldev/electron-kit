@@ -4,9 +4,9 @@
 // window.kitAPI, which the kit's session preload gives every window in the
 // default session.
 //
-// IMPORTANT: it runs sandboxed, where require() allows only "electron",
-// "events", "timers" and "url", so the channel names are inlined rather than
-// required from ./constants.
+// IMPORTANT: it runs sandboxed, where require() allows only "electron" (and,
+// before Electron 45, "events", "timers" and "url"), so the channel names are
+// inlined rather than required from ./constants.
 
 const { contextBridge, ipcRenderer } = require("electron");
 

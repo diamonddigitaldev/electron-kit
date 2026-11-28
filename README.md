@@ -41,7 +41,7 @@ It's in early development, and its versions are betas for now.
 npm install @diamonddigitaldev/electron-kit@next
 ```
 
-Betas are published under npm's `next` tag. Electron 44 or newer, `electron-store`, Bootstrap 5.3 and
+Betas are published under npm's `next` tag. Electron 44 or newer, `electron-store` 12, Bootstrap 5.3 and
 Material Icons are peer dependencies, and so is `electron-updater`, for an app that updates itself: each
 app installs its own.
 

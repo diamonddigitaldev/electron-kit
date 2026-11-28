@@ -308,9 +308,12 @@ test("a failed check, and a failed download, are logged as one line each: the ch
     const download = await updaterFor({ version: "2.0.0", channels: { latest: { version: "2.1.0", sha512: "wrong" } } }, t);
     await download.updater.check();
     await reaches(download.sent, "error");
-    assert.equal(download.logged.length, 1);
-    assert.match(download.logged[0], /^Update download failed \(version 2\.1\.0\): /);
-    assert.doesNotMatch(download.logged[0], /\n/);
+    // electron-updater (6.8.11 on) warns of the mismatch itself, through the kit's log: one line too.
+    const own = download.logged.filter((line) => !line.startsWith("electron-updater: "));
+    assert.equal(own.length, 1);
+    assert.match(own[0], /^Update download failed \(version 2\.1\.0\): /);
+    for (const line of download.logged) assert.doesNotMatch(line, /\n/);
+    assert.ok(download.logged.length <= 2, download.logged.join("\n"));
 });
 
 /** Run fn with the console's methods recording what reaches them, and return what did. */

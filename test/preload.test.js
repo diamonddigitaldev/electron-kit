@@ -134,4 +134,15 @@ test("loadPreload() fails a preload that requires anything but electron's allowl
     const bad = path.join(dir, "preload.js");
     fs.writeFileSync(bad, 'const { CH } = require("./constants");\n');
     assert.throws(() => loadPreload(bad), /can't require "\.\/constants"/);
+    // Electron 45 took away the Node shims a sandboxed preload had; electron's own modules are still there.
+    for (const name of ["events", "timers", "url"]) {
+        fs.writeFileSync(bad, `require("${name}");
+`);
+        assert.throws(() => loadPreload(bad), new RegExp(`can't require "${name}"; only electron, electron/renderer, electron/common`), name);
+    }
+    for (const name of ["electron", "electron/renderer", "electron/common"]) {
+        fs.writeFileSync(bad, `const { contextBridge } = require("${name}"); contextBridge.exposeInMainWorld("x", {});
+`);
+        assert.deepEqual(Object.keys(loadPreload(bad).exposed), ["x"], name);
+    }
 });
