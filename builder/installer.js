@@ -34,7 +34,11 @@
 //   uninstaller's says what it does, with an unticked "Also remove settings
 //   and logs" box: ticked, it removes the app's data as electron-builder's
 //   --delete-app-data does. A silent uninstall keeps it unless given
-//   --delete-app-data, and an update's uninstall always keeps it.
+//   --delete-app-data, and an update's uninstall always keeps it;
+// - the folders in the app's data that the app names (uninstall.alwaysRemove)
+//   go on every uninstall, box ticked or not, silent ones too, and never on an
+//   update's (electron-builder runs the old uninstaller with --updated under
+//   any install over it, the updater's or one run by hand).
 //
 // electron-builder builds it with makensis -WX: a warning fails the build, so
 // what the uninstaller doesn't use is never compiled into it.
@@ -151,16 +155,39 @@ function welcomePages(product, hasFileTypes) {
 }
 
 /**
- * Uninstalling takes away everything it may have added, and the updater's
- * cache; an update's uninstall, nothing. With the welcome page's box ticked,
- * the app's data too.
+ * Uninstalling takes away everything it may have added, the updater's cache,
+ * and the folders in the app's data that the app names; an update's
+ * uninstall, nothing. With the welcome page's box ticked, all the app's data.
  * @param {string[]} removals what the pages' choices added, indented for the block
+ * @param {string[]} alwaysRemove folders directly in the app's data, checked by config()
  */
-function uninstall(removals) {
+function uninstall(removals, alwaysRemove = []) {
+    /** A line for each of the app's data folders, as electron-builder's --delete-app-data finds them. */
+    const inEachDataFolder = (indent, line) => [
+        `${indent}${line("${APP_FILENAME}")}`,
+        `${indent}!ifdef APP_PRODUCT_FILENAME`,
+        `${indent}  ${line("${APP_PRODUCT_FILENAME}")}`,
+        `${indent}!endif`,
+        `${indent}!ifdef APP_PACKAGE_NAME`,
+        `${indent}  ${line("${APP_PACKAGE_NAME}")}`,
+        `${indent}!endif`,
+    ];
     return [
         "!macro customUnInstall",
         "  ${ifNot} ${isUpdated}",
         ...removals,
+        // The folders the app names (uninstall.alwaysRemove), box ticked or not: in the person's own app data, even for everyone.
+        ...(alwaysRemove.length > 0
+            ? [
+                  '    ${if} $installMode == "all"',
+                  "      SetShellVarContext current",
+                  "    ${endIf}",
+                  ...alwaysRemove.flatMap((name) => inEachDataFolder("    ", (folder) => `!insertmacro KitRemoveFolder "$APPDATA\\${folder}\\${nsisString(name)}"`)),
+                  '    ${if} $installMode == "all"',
+                  "      SetShellVarContext all",
+                  "    ${endIf}",
+              ]
+            : []),
         // The welcome page's box, or electron-builder's --delete-app-data (it removes the same folders after this, once, with no second try).
         "    ClearErrors",
         "    ${GetParameters} $R0",
@@ -173,13 +200,7 @@ function uninstall(removals) {
         '      ${if} $installMode == "all"',
         "        SetShellVarContext current",
         "      ${endIf}",
-        '      !insertmacro KitRemoveFolder "$APPDATA\\${APP_FILENAME}"',
-        "      !ifdef APP_PRODUCT_FILENAME",
-        '        !insertmacro KitRemoveFolder "$APPDATA\\${APP_PRODUCT_FILENAME}"',
-        "      !endif",
-        "      !ifdef APP_PACKAGE_NAME",
-        '        !insertmacro KitRemoveFolder "$APPDATA\\${APP_PACKAGE_NAME}"',
-        "      !endif",
+        ...inEachDataFolder("      ", (folder) => `!insertmacro KitRemoveFolder "$APPDATA\\${folder}"`),
         '      ${if} $installMode == "all"',
         "        SetShellVarContext all",
         "      ${endIf}",
@@ -253,9 +274,10 @@ function matchShortcut(choice, link, makeFolder, removeFolder) {
  *   description?: string,
  *   fileTypes: { name: string, ext: string[] }[],
  *   contextMenu?: { label: string, folders?: boolean, args?: string[] },
+ *   alwaysRemove?: string[],
  * }} app
  */
-function installerScript({ productName, description = "", fileTypes, contextMenu }) {
+function installerScript({ productName, description = "", fileTypes, contextMenu, alwaysRemove = [] }) {
     const key = productName.replace(/[^A-Za-z0-9]/g, "");
     const product = nsisString(productName);
     const exts = fileTypes.flatMap((group) => group.ext);
@@ -557,7 +579,7 @@ function installerScript({ productName, description = "", fileTypes, contextMenu
     lines.push("  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'", "!macroend");
 
     const removals = removeAll("    ");
-    lines.push("", ...uninstall(removals.length > 0 ? [...removals, "    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'"] : []));
+    lines.push("", ...uninstall(removals.length > 0 ? [...removals, "    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x1000, p 0, p 0)'"] : [], alwaysRemove));
     return lines.join("\r\n") + "\r\n";
 }
 

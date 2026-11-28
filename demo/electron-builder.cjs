@@ -4,7 +4,8 @@
 // config, the asking installer and its Linux .desktop file. The demo opens
 // text files and has a right-click entry, so its installer asks about both,
 // which CI installs and reads back out of the registry, and its .desktop file
-// lists their MIME types, which CI reads back out of its .deb.
+// lists their MIME types, which CI reads back out of its .deb. Its uninstaller
+// always removes a folder in its data, Downloaded Data, which CI checks too.
 
 const { config } = require("@diamonddigitaldev/electron-kit/builder");
 
@@ -23,4 +24,5 @@ module.exports = config(require("./package.json"), {
         { name: "Data File", ext: ["json", "csv"] },
     ],
     contextMenu: { label: "Open with electron-kit Demo", folders: true },
+    uninstall: { alwaysRemove: ["Downloaded Data"] },
 });

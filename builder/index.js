@@ -47,7 +47,7 @@ const KIT_BASE = "@diamonddigitaldev/electron-kit/builder/base.json";
 const LINUX_CATEGORIES = Object.freeze(["AudioVideo", "Audio", "Video", "Development", "Education", "Game", "Graphics", "Network", "Office", "Science", "Settings", "System", "Utility"]);
 
 /** What config() takes beside build. */
-const OPTIONS = Object.freeze(["build", "fileTypes", "allFiles", "contextMenu", "sidebar"]);
+const OPTIONS = Object.freeze(["build", "fileTypes", "allFiles", "contextMenu", "sidebar", "uninstall"]);
 
 /** The keys of build the kit sets from fileTypes, so an app never sets them itself. */
 const KIT_OWNED = Object.freeze({
@@ -138,6 +138,42 @@ function checkContextMenu(contextMenu) {
         throw new Error("config(): contextMenu.args must be switches, such as [\"--upload\"].");
     }
     return { label: contextMenu.label, folders: contextMenu.folders === true, args: [...(contextMenu.args ?? [])] };
+}
+
+/**
+ * Check what every uninstall removes, box ticked or not: each a folder
+ * directly in the app's data, by its name alone. Anything that could reach
+ * past it (a separator, "..", a drive) is refused, as is a name Windows
+ * can't give a folder.
+ * @param {unknown} uninstall
+ * @returns {string[]} the names in alwaysRemove
+ */
+function checkUninstall(uninstall) {
+    if (uninstall === null || typeof uninstall !== "object" || Array.isArray(uninstall)) {
+        throw new Error("config(): uninstall must be { alwaysRemove }, such as { alwaysRemove: [\"Location Data\"] }.");
+    }
+    for (const key of Object.keys(uninstall)) {
+        if (key !== "alwaysRemove") throw new Error(`config(): uninstall.${key} isn't an option. It takes alwaysRemove.`);
+    }
+    const names = uninstall.alwaysRemove;
+    if (!Array.isArray(names)) {
+        throw new Error("config(): uninstall.alwaysRemove must be a list of folders in the app's data, such as [\"Location Data\"].");
+    }
+    const seen = new Set();
+    for (const [i, name] of names.entries()) {
+        const where = `config(): uninstall.alwaysRemove[${i}]`;
+        if (typeof name !== "string" || name.trim() === "") throw new Error(`${where} must be a folder's name, such as "Location Data".`);
+        if (/[\\/]/.test(name) || name === "." || name === ".." || /:/.test(name)) {
+            throw new Error(`${where}, ${JSON.stringify(name)}, must be one folder directly in the app's data, by its name alone: no \\ or /, no "..", and no drive.`);
+        }
+        // What Windows refuses in a folder's name, and a device's name.
+        if (/[<>"|?*\u0000-\u001f]/.test(name) || /[. ]$/.test(name) || /^ /.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(name)) {
+            throw new Error(`${where}, ${JSON.stringify(name)}, isn't a name Windows gives a folder.`);
+        }
+        if (seen.has(name.toLowerCase())) throw new Error(`${where}: "${name}" is listed twice.`);
+        seen.add(name.toLowerCase());
+    }
+    return [...names];
 }
 
 /**
@@ -257,6 +293,7 @@ function checkFileTypes(fileTypes) {
  *   allFiles?: boolean,
  *   contextMenu?: { label: string, folders?: boolean, args?: string[] },
  *   sidebar?: { colour: string },
+ *   uninstall?: { alwaysRemove: string[] },
  * }} options
  *   build: the app's electron-builder options (appId, productName, publish, linux.category, ...), without extends.
  *   fileTypes: the files it opens, in groups. allFiles: it takes any file instead.
@@ -264,6 +301,8 @@ function checkFileTypes(fileTypes) {
  *   right-clicked: its label, and switches given after the file.
  *   sidebar: the colour of the installer's sidebar, made from build.linux.icon: the app's
  *   --accent ("accent", the default), the icon's most common colour ("logo"), or "#rrggbb".
+ *   uninstall: alwaysRemove, folders directly in the app's data that every uninstall on Windows
+ *   removes, whether "Also remove settings and logs" is ticked or not; never an update's.
  */
 function config(pkg, options) {
     if (pkg === null || typeof pkg !== "object" || typeof pkg.name !== "string") throw new Error("config(): the first argument is the app's package.json: require(\"./package.json\").");
@@ -291,6 +330,7 @@ function config(pkg, options) {
     if (options.allFiles && options.fileTypes !== undefined) throw new Error("config(): give fileTypes or allFiles, not both.");
     const fileTypes = options.fileTypes === undefined ? [] : checkFileTypes(options.fileTypes);
     const contextMenu = options.contextMenu === undefined ? undefined : checkContextMenu(options.contextMenu);
+    const alwaysRemove = options.uninstall === undefined ? [] : checkUninstall(options.uninstall);
     const productName = build.productName ?? pkg.productName ?? pkg.name;
     if (typeof productName !== "string" || !/[A-Za-z0-9]/.test(productName) || /["\r\n]/.test(productName)) {
         throw new Error("config(): build.productName must be the app's name, on one line, without quotes.");
@@ -314,7 +354,7 @@ function config(pkg, options) {
     const sidebar = makeSidebar(appDir(pkg), build, options.sidebar);
     const dir = outputDir();
     // With a byte-order mark, so makensis reads an app's name in any language as UTF-8.
-    const include = writeOut(dir, "installer", "nsh", "\ufeff" + installerScript({ productName, description: pkg.description, fileTypes, contextMenu }));
+    const include = writeOut(dir, "installer", "nsh", "\ufeff" + installerScript({ productName, description: pkg.description, fileTypes, contextMenu, alwaysRemove }));
     const sidebarFile = writeOut(dir, "sidebar", "bmp", sidebar);
 
     return {
