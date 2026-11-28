@@ -472,12 +472,15 @@ a:hover {
 }
 
 /* Borderless, washed in the accent when hovered and while its panel is open.
-   Its ring sits close, inside the bar's height. */
+   Its ring sits close, inside the bar's height: 21px in the 25px under the
+   bar's line leaves 2px each side, so the item and its 2px ring sit on whole
+   pixels, clear of the line and the window's edge. (At 22px they sat on half
+   pixels, and Chromium drew the ring's clipped corners one way or another.) */
 .kit-statusbar-item {
     display: inline-flex;
     align-items: center;
     gap: 0.55rem;
-    height: 22px;
+    height: 21px;
     padding: 0 0.5rem;
     border: 0;
     border-radius: var(--radius-control);
