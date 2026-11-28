@@ -1254,10 +1254,11 @@ a:hover {
     color: var(--bs-warning-text-emphasis);
 }
 
-/* The route: "TO" or "MP4 →", then the app's control. */
+/* The route: "TO" or "MP4 →", then the app's control. On one baseline, so the
+   label's smaller letters sit on the line of the select's text (#80). */
 .kit-card-route {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 0.4rem;
 }
 
@@ -1278,6 +1279,11 @@ a:hover {
     flex-shrink: 0;
     font-size: 15px;
     color: var(--bs-secondary-color);
+    /* On the baseline the icon font's arrow rides high: its middle is about half
+       its size above the line, the letters' middle about a third of theirs. This
+       brings it down onto the middle of "MP4" and the select's text. */
+    position: relative;
+    top: 0.24em;
 }
 
 .kit-card-route > :last-child {
@@ -1285,9 +1291,12 @@ a:hover {
     min-width: 0;
 }
 
+/* Bootstrap's arrow is 16px wide, 0.4rem from the right; the text stops 0.35rem
+   short of it, so a long option never runs under it (#80). */
 .kit-card-route .form-select {
     font-size: 0.8rem;
-    padding: 0.15rem 1.4rem 0.15rem 0.5rem;
+    padding: 0.15rem 1.75rem 0.15rem 0.5rem;
+    background-position: right 0.4rem center;
 }
 
 /* The status line: a dot in the tone's colour, then the text. Work under way

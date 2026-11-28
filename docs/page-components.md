@@ -250,7 +250,9 @@ card.update({
 - **Under it, in order:** the meta line (secondary text), the settings line (what has been set on it, in the
   accent's text shade, or `tone: "warning"`), the route (an uppercase label such as "To", or "MP4 →", then the
   app's control, which the card disables while it's `locked`), the status line, the thin bar, the app's `rows`,
-  and the card's buttons. Each line is one line, cut off with an ellipsis, its whole text the title.
+  and the card's buttons. Each line is one line, cut off with an ellipsis, its whole text the title. A
+  `form-select` as the route's control is fitted to the card: a long option is cut off short of its arrow, and the
+  label (or "MP4 →") sits on the line of its text.
 - **`update()` takes the whole state each time**: what's left out is drawn empty or hidden (no `meta` hides the
   meta line, no `status` the status line, no `percent` the bar, no `actions` the buttons; `locked` and `paused`
   are false, and `canRemove` follows `locked`). The exception is `name`, which, when given, renames the card, its
