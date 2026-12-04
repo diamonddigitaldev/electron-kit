@@ -1382,7 +1382,9 @@
      * The bar under a section's list of work: a status line (what's happening,
      * and a detail on the right), the batch's progress, then Clear, and the
      * primary action and its abort sharing one place, so only one of them is
-     * ever there (Convert while idle, Cancel while it runs).
+     * ever there (Convert while idle, Cancel while it runs). update() may
+     * also change the primary action's words, as what it would run changes
+     * ("Convert 3 Selected" with cards selected, "Convert" with none).
      * @param {{
      *   run: { label: string, onClick: () => void },
      *   abort: { label?: string, onClick: () => void },
@@ -1390,7 +1392,7 @@
      *   progressLabel?: string,
      *   size?: "sm",
      * }} options
-     * @returns {{ element: HTMLElement, progress: ReturnType<typeof progress>, update(state: { summary?: string, detail?: string, percent?: number | null, running?: boolean, canRun?: boolean, canClear?: boolean }): void }}
+     * @returns {{ element: HTMLElement, progress: ReturnType<typeof progress>, update(state: { summary?: string, detail?: string, percent?: number | null, running?: boolean, canRun?: boolean, canClear?: boolean, runLabel?: string }): void }}
      */
     function actionBar({ run, abort, clear, progressLabel = "Progress", size } = {}) {
         const fail = (message) => {
@@ -1432,7 +1434,9 @@
             el("div", { className: "kit-action-buttons" }, [clearButton, abortButton, runButton]),
         ]);
 
-        function update({ summary: s, detail: d, percent, running, canRun, canClear } = {}) {
+        function update({ summary: s, detail: d, percent, running, canRun, canClear, runLabel } = {}) {
+            // Checked before anything changes, so a bad label leaves the bar as it was.
+            if (runLabel !== undefined && (typeof runLabel !== "string" || runLabel === "")) fail("update()'s runLabel must be text.");
             if (s !== undefined) summary.textContent = s;
             if (d !== undefined) detail.textContent = d;
             if (percent !== undefined) bar.set(percent);
@@ -1445,6 +1449,7 @@
             }
             if (canRun !== undefined) runButton.disabled = !canRun;
             if (canClear !== undefined && clearButton) clearButton.disabled = !canClear;
+            if (runLabel !== undefined) runButton.textContent = runLabel;
         }
         return { element, progress: bar, update };
     }

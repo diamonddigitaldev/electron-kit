@@ -187,6 +187,7 @@ const actions = kit.ui.actionBar({
     progressLabel: "Converting",
 });
 actions.update({ summary: "3 files queued", detail: "Ready to convert", percent: 0, running: false, canRun: true, canClear: true });
+actions.update({ runLabel: "Convert 2 Selected" });   // the primary action's words, as what it runs changes
 ```
 
 - **`kit.ui.dropZone(area, options)`** takes files dropped anywhere in `area`. Each file's path comes from
@@ -205,7 +206,10 @@ actions.update({ summary: "3 files queued", detail: "Ready to convert", percent:
 - **`kit.ui.actionBar(options)`** is the bar under a list: a status line (a live region; `summary` on the left,
   `detail` on the right), the batch's progress, then `Clear All` and the primary action. The primary action
   and its abort share one place, so only one is ever there: `update({ running: true })` swaps `Convert` for
-  `Cancel`, and the keyboard's focus moves with it. `size: "sm"` makes its buttons small. The `detail` is
+  `Cancel`, and the keyboard's focus moves with it. `update({ runLabel })` changes the primary action's words
+  in place, so it says what it will run: the verb, the count, then "Selected" with items selected
+  (`Convert 3 Selected`, `Upload 1 Selected`), the bare verb with none. A label that isn't text throws, and
+  nothing in that `update()` changes. `size: "sm"` makes its buttons small. The `detail` is
   the app's text: a count of each state, in bullets and Title Case as the house's copy rules have it
   ("1 Paused · 2 Ready").
 
