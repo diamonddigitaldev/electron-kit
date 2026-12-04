@@ -164,6 +164,41 @@ test("the action bar: one primary action, its abort in its place while it runs, 
     ]);
 });
 
+test("the action bar: update() changes the primary action's words, and refuses a label that isn't text", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildSection(main);
+    const bar = main.locator("#bar");
+    await main.evaluate(() => window.parts.bar.update({ canRun: true, runLabel: "Convert 3 Selected" }));
+    const run = bar.getByRole("button", { name: "Convert 3 Selected" });
+    await expect(bar.getByRole("button")).toHaveText(["Clear All", "Convert 3 Selected"]);
+    await run.focus();
+    await main.keyboard.press("Enter");
+    expect(await main.evaluate(() => window.seen.run)).toBe(1);
+
+    // Its words change in place: the same button, still focused.
+    await main.evaluate(() => window.parts.bar.update({ runLabel: "Convert 1 Selected" }));
+    await expect(bar.getByRole("button", { name: "Convert 1 Selected" })).toBeFocused();
+
+    // While it runs, the label waits on the hidden button and is there when it comes back.
+    await main.evaluate(() => window.parts.bar.update({ running: true, runLabel: "Convert" }));
+    await expect(bar.getByRole("button")).toHaveText(["Clear All", "Cancel"]);
+    await main.evaluate(() => window.parts.bar.update({ running: false }));
+    await expect(bar.getByRole("button")).toHaveText(["Clear All", "Convert"]);
+
+    const errors = await main.evaluate(() => ["", 3, null].map((runLabel) => {
+        try {
+            window.parts.bar.update({ summary: "changed", runLabel });
+            return "updated";
+        } catch (err) {
+            return err.message;
+        }
+    }));
+    expect(errors).toEqual(Array(3).fill("kit.ui.actionBar(): update()'s runLabel must be text."));
+    // Nothing changed: the bad call was refused whole.
+    await expect(bar.getByRole("button")).toHaveText(["Clear All", "Convert"]);
+    await expect(bar.getByRole("status")).not.toContainText("changed");
+});
+
 // -- Dropping files --------------------------------------------------------------------
 
 /** Real files on disk, handed to the page as File objects through a file input, so they have paths. */
