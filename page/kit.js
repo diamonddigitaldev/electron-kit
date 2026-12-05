@@ -2109,6 +2109,8 @@
             label,
             target?.control,
             note,
+            // Pushes the actions right on one line, and stays behind when they wrap, so they start at the left.
+            el("span", { className: "kit-bulk-space", attrs: { "aria-hidden": "true" } }),
             el("div", { className: "kit-bulk-actions" }, shown.map(({ button }) => button)),
         ]);
 

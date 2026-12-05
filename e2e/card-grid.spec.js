@@ -377,6 +377,37 @@ test("the target is labelled for the scope, with its note; the selection-only ac
     await expect(main.getByRole("checkbox", { name: "Select all files" })).toBeFocused();
 });
 
+test("the actions sit at the bar's right on one line, and at its left when they wrap under the target", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildGrid(main);
+    await click(main, "two.txt");
+    await click(main, "five.txt", ["Control"]);
+    /** Where the bar's parts are, at this width of the bar: the box's and the actions' left, the actions' right and top, and the target's bottom. */
+    const at = (width) => main.evaluate((px) => {
+        const bar = document.querySelector("#made-area .kit-bulk-bar");
+        bar.parentElement.style.width = `${px}px`;
+        const box = (selector) => bar.querySelector(selector).getBoundingClientRect();
+        const own = bar.getBoundingClientRect();
+        const padding = parseFloat(getComputedStyle(bar).paddingRight) + parseFloat(getComputedStyle(bar).borderRightWidth);
+        return {
+            first: Math.round(box(".kit-bulk-select").left), barRight: Math.round(own.right - padding),
+            left: Math.round(box(".kit-bulk-actions").left), right: Math.round(box(".kit-bulk-actions").right),
+            top: Math.round(box(".kit-bulk-actions").top), targetBottom: Math.round(box(".kit-bulk-target").bottom),
+            // How wide the bar must be for all but the actions to fit on its first line.
+            upToNote: Math.ceil(box(".kit-bulk-note").right - own.left + padding),
+        };
+    }, width);
+
+    // Wide: one line, the actions at the right.
+    const wide = await at(1000);
+    expect(wide.top, "one line").toBeLessThan(wide.targetBottom);
+    expect(wide.right, "the actions, at the right").toBe(wide.barRight);
+    // Narrow, everything but the actions fitting: the actions on a line of their own under the target, from the left, as the box above them.
+    const narrow = await at(wide.upToNote + 40);
+    expect(narrow.top, "a line of their own, under the target").toBeGreaterThanOrEqual(narrow.targetBottom);
+    expect(narrow.left, "the actions, at the left").toBe(narrow.first);
+});
+
 // -- The demo's Queue, as an app uses them ---------------------------------------------
 
 test("the Queue: Delete removes what's selected and can go, the queued upload included; the target sends the uploads waiting", async ({ demo }) => {
