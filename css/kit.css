@@ -1399,7 +1399,10 @@ a:hover {
    kit.ui.bulkBar(): a strip in the accent's semantic washes over the grid:
    the select-all box and the count, a rule, the target's label, select and
    note, then the actions on the right. It wraps onto a second line when
-   the window is narrow. */
+   the window is narrow, and actions on a line of their own start at the
+   left: a spacer with no width of its own pushes them right, and stays at
+   the end of the line above when they wrap (margin-left: auto would carry
+   them to the right of their own line). */
 .kit-bulk-bar {
     display: flex;
     flex-shrink: 0;
@@ -1447,10 +1450,14 @@ a:hover {
     min-width: 150px;
 }
 
+.kit-bulk-space {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 .kit-bulk-actions {
     display: flex;
     gap: 0.35rem;
-    margin-left: auto;
 }
 
 /* -- The stepped slider ---------------------------------------------------------

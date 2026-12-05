@@ -390,7 +390,8 @@ bar.refresh();                                            // when the app's own 
 
 - **In order:** the select-all box, "Select all" (or "3 selected": a live region, so `Ctrl+A` and `Escape` are
   heard), then, with a `target`, a rule, its label, the app's select and its note, then the actions on the right
-  and Deselect. It wraps onto a second line when there isn't room, and shows only while the grid has cards.
+  and Deselect. It wraps onto a second line when there isn't room, and actions on a line of their own start at the
+  left. It shows only while the grid has cards.
 - **The select-all box** is unticked with none selected, has a bar across it with some, and is ticked with all. It
   selects every card, or clears them when all are, and is named "Select all" and the noun's plural.
 - **The target** is the app's `<select>`: the app fills it and acts on its changes; the bar labels it for the scope
