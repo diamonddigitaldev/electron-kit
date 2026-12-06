@@ -1761,7 +1761,12 @@ a:hover {
 }
 
 /* The house's form row: the label, the control, then a help line that keeps
-   its height, so nothing under it jumps as its text comes and goes. */
+   its height, so nothing under it jumps as its text comes and goes. Its
+   lines wrap at a reading measure, however wide the pane its field fills. */
+.form-text {
+    max-width: 75ch;
+}
+
 .form-text.reserved {
     min-height: 1.5em;
 }
