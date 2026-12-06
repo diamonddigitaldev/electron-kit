@@ -241,6 +241,7 @@ card.update({
     actions: [
         { label: "Resume", variant: "outline-secondary", onClick: (button) => resume(button) },
         { label: "Cancel", variant: "outline-danger", onClick: () => cancel() },
+        // { label: "Upload", variant: "primary", disabled: true, onClick }: shown, but it can't be pressed yet
     ],
     rows: [linkRow],                    // the app's own elements, under the bar
     locked: true,                       // Advanced Options, the route's control and Remove are disabled
@@ -269,7 +270,9 @@ card.update({
 - **The buttons** are `btn-sm` in a `variant` (`outline-secondary` if not given: `primary`, `secondary`, `success`,
   `warning`, `danger`, `outline-secondary` or `outline-danger`). They're rebuilt only when their labels or variants
   change, so one isn't swapped out from under the pointer as the card ticks; each calls the `onClick` it was last
-  given, with the button, so it can be made busy. **Every button on a card is one size**, whatever its variant and
+  given, with the button, so it can be made busy. `disabled: true` shows a button that can't be pressed yet (Upload
+  on a card with nowhere to go); left out, it's enabled. A busy button stays busy through an update until it's
+  restored. **Every button on a card is one size**, whatever its variant and
   while it's busy: `0.1rem 0.45rem` of padding, `0.72rem` text, a line height of 1.5 and a 1px border, set outright.
   A Bootstrap button in the app's rows is the same size.
 - **`locked` and `canRemove`:** `locked` is for a card whose work is under way: Advanced Options and the route's
@@ -396,7 +399,8 @@ bar.refresh();                                            // when the app's own 
   selects every card, or clears them when all are, and is named "Select all" and the noun's plural.
 - **The target** is the app's `<select>`: the app fills it and acts on its changes; the bar labels it for the scope
   and describes it by its note (`aria-describedby`). `note(scope, { all })` returns text (`""` for none), and is
-  asked each time the bar is drawn.
+  asked each time the bar is drawn. While the select has no options (nowhere added yet), the rule, the label, the
+  select and the note aren't shown; once the app adds one, `refresh()` shows them.
 - **The actions** are `btn-sm` in a `variant` (`outline-secondary` if not given), each called with the scope. With
   `selection: true` an action shows only while something is selected; without, always. `enabled(scope)` disables it
   when it returns false. **Deselect** is the bar's own, last, and shows with a selection. When a button with the

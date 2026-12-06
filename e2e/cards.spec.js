@@ -53,7 +53,7 @@ function buildCard(page, change = {}) {
 
 /** Draw the card, with actions that note their clicks on window.seen.clicks. */
 const draw = (page, state) => page.evaluate((state) => {
-    const actions = (state.actions ?? []).map(([label, variant]) => ({ label, variant, onClick: (button) => window.seen.clicks.push(`${label}:${button.tagName}`) }));
+    const actions = (state.actions ?? []).map(([label, variant, disabled]) => ({ label, variant, disabled, onClick: (button) => window.seen.clicks.push(`${label}:${button.tagName}`) }));
     const rows = state.rows ? [window.link] : undefined;
     window.made.update({ ...state, actions, rows });
 }, state);
@@ -268,6 +268,35 @@ test("the buttons are kept across an update with the same actions, each calling 
     // None: the line goes.
     await draw(main, { ...PAUSED, actions: [] });
     await expect(main.locator("#made .kit-card-actions")).toBeHidden();
+});
+
+test("an action with disabled: true is shown disabled, the same button, and enabled again once it's left out; a busy one stays busy", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main);
+    await draw(main, { status: { text: "No Server Yet", tone: "warning" }, actions: [["Upload", "primary", true], ["Remove", "outline-danger"]] });
+    const upload = main.getByRole("button", { name: "Upload" });
+    await expect(upload).toBeVisible();
+    await expect(upload).toBeDisabled();
+    await expect(main.locator("#made .kit-card-actions").getByRole("button", { name: "Remove" })).toBeEnabled();
+    await upload.click({ force: true });
+    expect(await main.evaluate(() => window.seen.clicks)).toEqual([]);
+    await main.evaluate(() => {
+        window.before = document.querySelector("#made .kit-card-actions button");
+    });
+    // Left out: enabled, and still the same button.
+    await draw(main, { status: { text: "Ready", tone: "ready" }, actions: [["Upload", "primary"], ["Remove", "outline-danger"]] });
+    await expect(upload).toBeEnabled();
+    expect(await main.evaluate(() => document.querySelector("#made .kit-card-actions button") === window.before)).toBe(true);
+    await upload.click();
+    expect(await main.evaluate(() => window.seen.clicks)).toEqual(["Upload:BUTTON"]);
+    // A busy button isn't enabled by an update; restore() gives back the state it had then.
+    await main.evaluate(() => {
+        window.restore = window.kit.ui.busy(document.querySelector("#made .kit-card-actions button"), "Starting…");
+    });
+    await draw(main, { status: { text: "Ready", tone: "ready" }, actions: [["Upload", "primary"], ["Remove", "outline-danger"]] });
+    await expect(main.getByRole("button", { name: "Starting…" })).toBeDisabled();
+    await main.evaluate(() => window.restore());
+    await expect(upload).toBeEnabled();
 });
 
 test("the app's rows are put back only when they're other elements, so a field keeps its selection", async ({ demo }) => {
@@ -506,6 +535,7 @@ test("a card's options and its state are checked, and a mistake in the state lea
         'made.update({ actions: [{ label: "Go", onClick() {} , variant: "link" }] })',
         'made.update({ actions: [{ label: "", onClick() {} }] })',
         'made.update({ actions: [{ label: "Go" }] })',
+        'made.update({ actions: [{ label: "Go", onClick() {}, disabled: "yes" }] })',
         "made.update({ actions: {} })",
         'made.update({ rows: ["text"] })',
         'made.update({ locked: "yes" })',
@@ -534,6 +564,7 @@ test("a card's options and its state are checked, and a mistake in the state lea
         "kit.ui.card(): update(): an action's variant must be one of primary, secondary, success, warning, danger, outline-secondary, outline-danger.",
         "kit.ui.card(): update(): each action's label must be text.",
         "kit.ui.card(): update(): each action's onClick must be a function.",
+        "kit.ui.card(): update(): an action's disabled must be true or false.",
         "kit.ui.card(): update(): actions must be a list of { label, variant, onClick }.",
         "kit.ui.card(): update(): rows must be a list of the app's elements.",
         "kit.ui.card(): update(): locked must be true or false.",

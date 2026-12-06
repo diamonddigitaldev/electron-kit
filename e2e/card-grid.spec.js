@@ -377,6 +377,28 @@ test("the target is labelled for the scope, with its note; the selection-only ac
     await expect(main.getByRole("checkbox", { name: "Select all files" })).toBeFocused();
 });
 
+test("a target with no options isn't shown, its label, line and note neither; once it has options, refresh() shows them", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildGrid(main);
+    const bar = main.locator("#made-area .kit-bulk-bar");
+    await click(main, "two.txt");
+    await main.evaluate(() => {
+        window.target.replaceChildren();
+        window.bar.refresh();
+    });
+    for (const part of [".kit-bulk-sep", ".kit-bulk-label", ".kit-bulk-target", ".kit-bulk-note"]) await expect(bar.locator(part), part).toBeHidden();
+    // The rest of the bar is as it was.
+    await expect(bar.locator(".kit-bulk-count")).toHaveText("1 selected");
+    await expect(bar.getByRole("button", { name: "Convert Each" })).toBeVisible();
+    await main.evaluate(() => {
+        window.target.append(new Option("MP4", "mp4"));
+        window.bar.refresh();
+    });
+    await expect(main.getByRole("combobox", { name: "Convert selected to" })).toBeVisible();
+    await expect(bar.locator(".kit-bulk-sep")).toBeVisible();
+    await expect(bar.locator(".kit-bulk-note")).toHaveText("Only 1 change");
+});
+
 test("the actions sit at the bar's right on one line, and at its left when they wrap under the target", async ({ demo }) => {
     const main = await demo.mainWindow();
     await buildGrid(main);

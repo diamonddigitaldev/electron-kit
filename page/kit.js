@@ -1768,8 +1768,11 @@
                 }));
                 drawn = { key, handlers };
             }
-            actions.forEach(({ onClick }, i) => {
+            actions.forEach(({ onClick, disabled }, i) => {
                 drawn.handlers[i] = onClick;
+                // A busy button stays as kit.ui.busy() has it until it's restored.
+                const b = actionSlot.children[i];
+                if (!b.classList.contains("kit-busy")) b.disabled = disabled;
             });
             actionSlot.hidden = actions.length === 0;
         }
@@ -1796,11 +1799,12 @@
             if (typeof paused !== "boolean") fail("update(): paused must be true or false.");
             if (!Array.isArray(actions)) fail("update(): actions must be a list of { label, variant, onClick }.");
             const buttons = actions.map((action) => {
-                const { label, variant = "outline-secondary", onClick } = action ?? {};
+                const { label, variant = "outline-secondary", onClick, disabled = false } = action ?? {};
                 if (!text(label)) fail("update(): each action's label must be text.");
+                if (typeof disabled !== "boolean") fail("update(): an action's disabled must be true or false.");
                 if (!BUTTON_VARIANTS.includes(variant)) fail(`update(): an action's variant must be one of ${BUTTON_VARIANTS.join(", ")}.`);
                 if (typeof onClick !== "function") fail("update(): each action's onClick must be a function.");
-                return { label, variant, onClick };
+                return { label, variant, onClick, disabled };
             });
             if (!Array.isArray(rows) || !rows.every((row) => row instanceof HTMLElement)) fail("update(): rows must be a list of the app's elements.");
             if (typeof locked !== "boolean") fail("update(): locked must be true or false.");
@@ -2102,10 +2106,11 @@
             control.classList.add("kit-bulk-target");
             control.setAttribute("aria-describedby", note.id);
         }
+        const sep = target && el("span", { className: "kit-bulk-sep", attrs: { "aria-hidden": "true" } });
         const element = el("div", { className: "kit-bulk-bar" }, [
             all,
             count,
-            target && el("span", { className: "kit-bulk-sep", attrs: { "aria-hidden": "true" } }),
+            sep,
             label,
             target?.control,
             note,
@@ -2123,8 +2128,13 @@
             all.checked = n > 0 && n === total;
             all.indeterminate = n > 0 && n < total;
             if (target) {
+                // A picker with nothing to pick (nowhere added yet) isn't shown at all.
+                const empty = target.control.options.length === 0;
+                sep.hidden = empty;
+                label.hidden = empty;
+                target.control.hidden = empty;
                 label.textContent = `${target.verb} ${everything ? "all" : "selected"} to`;
-                const said = target.note?.(scope(), { all: everything }) ?? "";
+                const said = empty ? "" : target.note?.(scope(), { all: everything }) ?? "";
                 if (typeof said !== "string") fail("target.note() must return text.");
                 note.textContent = said;
                 note.hidden = said === "";
