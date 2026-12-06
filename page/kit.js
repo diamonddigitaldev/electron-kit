@@ -1437,8 +1437,9 @@
         function update({ summary: s, detail: d, percent, running, canRun, canClear, runLabel } = {}) {
             // Checked before anything changes, so a bad label leaves the bar as it was.
             if (runLabel !== undefined && (typeof runLabel !== "string" || runLabel === "")) fail("update()'s runLabel must be text.");
-            if (s !== undefined) summary.textContent = s;
-            if (d !== undefined) detail.textContent = d;
+            // Each is its own tooltip: on a narrow window the line may cut it short.
+            if (s !== undefined) summary.textContent = summary.title = s;
+            if (d !== undefined) detail.textContent = detail.title = d;
             if (percent !== undefined) bar.set(percent);
             if (running !== undefined) {
                 // The focus moves with the action, so a keyboard press of Convert can press Cancel next.

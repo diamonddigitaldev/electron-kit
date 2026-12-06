@@ -211,7 +211,10 @@ actions.update({ runLabel: "Convert 2 Selected" });   // the primary action's wo
   (`Convert 3 Selected`, `Upload 1 Selected`), the bare verb with none. A label that isn't text throws, and
   nothing in that `update()` changes. `size: "sm"` makes its buttons small. The `detail` is
   the app's text: a count of each state, in bullets and Title Case as the house's copy rules have it
-  ("1 Paused · 2 Ready").
+  ("1 Paused · 2 Ready"); the `summary` is Title Case too ("3 Uploads"). However narrow the window, no word
+  runs under a button: the buttons go under the status line when it would be narrower than 12rem, `detail`
+  goes under `summary` when they don't fit side by side, and either is cut short with an ellipsis only when it
+  alone is too wide, its whole text then its tooltip.
 
 ## Cards
 
