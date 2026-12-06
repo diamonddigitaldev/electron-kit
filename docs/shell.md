@@ -102,8 +102,9 @@ which puts focus on the selected tab.
 
 **A tab's cards fill the pane**, edge to edge, as the tab bar above them does, however wide the window: the kit's
 tabs hold nothing to a column, and an app's own tabs shouldn't either, so they all look alike. What's inside a card
-keeps its own layout (buttons side by side, a switch or a select at its usual size). Where a readable width is
-wanted, it's the text inside a card, a help line, never the card. A pane taller than the window scrolls, with the
+keeps its own layout (buttons side by side, a switch or a select at its usual size). A help line
+(`.form-text`) wraps at a reading measure, `max-width: 75ch`, so it reads naturally in a wide window; any other
+text wanting a readable width is held the same way, never the card. A pane taller than the window scrolls, with the
 kit's thin scrollbar ([Theming](theming.md#scrollbars)).
 
 **Update** is two cards, one under the other. The first is headed with the version running

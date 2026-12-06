@@ -139,7 +139,7 @@ if (await dialog.closed) apply();
 
 **The house's form row** is the label, the control, then a help line under it that keeps its height
 (`.form-text.reserved`, which the kit's CSS gives `min-height: 1.5em`), so nothing below it jumps as its text comes
-and goes. The help line describes the control (`aria-describedby`), says what's allowed, and says what's wrong, in
+and goes. Every `.form-text` wraps at a reading measure (`max-width: 75ch`), while its field fills the row. The help line describes the control (`aria-describedby`), says what's allowed, and says what's wrong, in
 `text-danger-emphasis`, while it is:
 
 ```js

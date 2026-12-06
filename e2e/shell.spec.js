@@ -357,6 +357,33 @@ test("every Settings tab's content fills the pane, edge to edge, in a wide windo
     expect(seen).toEqual({ General: [0], Update: [0], Credits: [0] });
 });
 
+test("a help line wraps at a reading measure in a wide window: the app's own tab and Update", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const win = await demo.app.browserWindow(main);
+    await win.evaluate((w) => w.setContentSize(1400, 700));
+    await expect.poll(() => main.evaluate(() => innerWidth)).toBe(1400);
+    await main.getByRole("button", { name: "Settings", exact: true }).click();
+    for (const name of ["General", "Update"]) {
+        await main.getByRole("tab", { name, exact: name !== "Update" }).click();
+        const pane = main.getByRole("tabpanel", { name: name === "Update" ? /^Update/ : name });
+        const lines = await pane.evaluate((el) => [...el.querySelectorAll(".form-text")].map((help) => {
+            help.textContent = "A long help line that goes on and on, ".repeat(8).trim();
+            // 75 characters of the line's own font: the measure it's held to.
+            const probe = document.createElement("span");
+            probe.style.cssText = "display: inline-block; white-space: nowrap";
+            probe.textContent = "0".repeat(75);
+            help.append(probe);
+            const measure = probe.getBoundingClientRect().width;
+            probe.remove();
+            const { width, height } = help.getBoundingClientRect();
+            const lineHeight = parseFloat(getComputedStyle(help).lineHeight);
+            return { within: width <= measure + 0.5, wraps: height >= lineHeight * 2 };
+        }));
+        expect(lines.length, name).toBeGreaterThan(0);
+        for (const line of lines) expect(line, name).toEqual({ within: true, wraps: true });
+    }
+});
+
 test("a checkbox's tick is drawn when ticked and springs away when unticked, a switch's knob slides across, in the accent, and both stop moving under reduced motion", async ({ demo }) => {
     const main = await demo.mainWindow();
     await main.getByRole("button", { name: "Controls", exact: true }).click();
