@@ -199,6 +199,35 @@ test("the action bar: update() changes the primary action's words, and refuses a
     await expect(bar.getByRole("status")).not.toContainText("changed");
 });
 
+test("the action bar: however narrow, its line's words stay in their own space, never under a button, and the whole detail is its tooltip", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildSection(main);
+    await main.evaluate(() => window.parts.bar.update({ summary: "3 Uploads", detail: "1 Running · 2 Uploaded · 4 Paused", canRun: true, runLabel: "Upload 2 Selected", canClear: true }));
+    /** At this width of the bar: whether each of the line's words is drawn inside the status's box, and clear of the buttons. */
+    const at = (width) => main.evaluate((px) => {
+        const bar = document.getElementById("bar");
+        bar.style.width = `${px}px`;
+        const box = (node) => node.getBoundingClientRect();
+        const status = box(bar.querySelector(".kit-action-status"));
+        const buttons = [...bar.querySelectorAll(".kit-action-buttons .btn:not([hidden])")].map(box);
+        const words = [".kit-action-summary", ".kit-action-detail"].map((selector) => {
+            const node = bar.querySelector(selector);
+            // The text as drawn: a range over it, so a span's text running past its own box counts.
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const drawn = box(range);
+            const inside = drawn.left >= status.left - 0.5 && Math.min(drawn.right, box(node).right) <= status.right + 0.5 && box(node).right <= status.right + 0.5;
+            const clear = buttons.every((b) => box(node).right <= b.left || box(node).left >= b.right || box(node).bottom <= b.top || box(node).top >= b.bottom);
+            return { selector, inside, clear };
+        });
+        return words;
+    }, width);
+    for (const width of [900, 560, 420, 340, 260]) {
+        for (const word of await at(width)) expect(word, `${word.selector} at ${width}px`).toEqual({ selector: word.selector, inside: true, clear: true });
+    }
+    await expect(main.locator("#bar .kit-action-detail")).toHaveAttribute("title", "1 Running · 2 Uploaded · 4 Paused");
+});
+
 // -- Dropping files --------------------------------------------------------------------
 
 /** Real files on disk, handed to the page as File objects through a file input, so they have paths. */
