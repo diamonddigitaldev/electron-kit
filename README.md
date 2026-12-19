@@ -22,18 +22,20 @@
 
 **@diamonddigitaldev/electron-kit** is the one package every Diamond Digital Development Electron app
 installs. It holds what the apps share, so a fix to shared UI or behaviour is made once, here, and each app
-takes it with a version bump:
+takes it with a version bump.
 
-- Main-process behaviour from one call, `start()`: a secure main window that keeps its place, one
-  instance, the settings, a redacted log, the menu, and an updater with Stable, Beta and Alpha channels
-- A shared preload, `window.kitAPI`, that answers the app's own page only
-- Page components and CSS on Bootstrap 5.3: the nav rail, the Settings view with its Update and Credits
-  tabs, toasts, prompts, drop zones and progress, in each app's accent, meeting WCAG 2.2 AA in both themes
-- An electron-builder config: an NSIS installer on Windows, AppImage, `.deb` and `.rpm` on Linux, and
-  the app in Linux's Open With for the files it opens
-- Test helpers for an app's own tests: the accent's contrast, the menu's shortcuts, the build config
+- **Main process** - One call, `start()`, gives an app a secure main window that keeps its place, a single
+  instance, settings, a redacted log, the menu, and an updater with Stable, Beta and Alpha channels.
+- **Preload** - A shared preload, `window.kitAPI`, answers the app's own page only.
+- **Page components** - Components and CSS on Bootstrap 5.3 include the nav rail, the Settings view with its
+  Update and Credits tabs, toasts, prompts, drop zones and progress. They take each app's accent and meet
+  WCAG 2.2 AA in both themes.
+- **Build config** - An electron-builder config makes an NSIS installer on Windows, and an AppImage, `.deb`
+  and `.rpm` on Linux, with the app in Linux's Open With for the files it opens.
+- **Test helpers** - Helpers for an app's own tests cover the accent's contrast, the menu's shortcuts and the
+  build config.
 
-It's in early development, and its versions are betas for now.
+It's in early development, so its versions are betas for now.
 
 ## Installation
 
@@ -42,8 +44,8 @@ npm install @diamonddigitaldev/electron-kit@next
 ```
 
 Betas are published under npm's `next` tag. Electron 44 or newer, `electron-store` 12, Bootstrap 5.3 and
-Material Icons are peer dependencies, and so is `electron-updater`, for an app that updates itself: each
-app installs its own.
+Material Icons are peer dependencies. So is `electron-updater`, for an app that updates itself. Each app
+installs its own.
 
 ## Quick Start
 
