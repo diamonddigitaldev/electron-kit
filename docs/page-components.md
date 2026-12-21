@@ -34,8 +34,8 @@ until it's dismissed, unless it's given a `timeout`.
 `kit.ui.confirm(options)` asks a question only the person can answer, in a modal over the page, and resolves
 with the answer. It's drawn as Dropgate's Upload Security Warning, a Bootstrap centred modal, is: the glyph
 beside the title (in a warning's or a danger's colour for those), the body in the page's text, an optional
-`detail` under it in small grey text, Cancel a filled grey button, and Bootstrap's spacing, sliding down into
-place. It's a native modal `<dialog>` (`role="alertdialog"`), so it needs no Bootstrap script: the page behind can't be reached while it's open, Tab stays inside it,
+`detail` under it in small grey text, Cancel a filled grey button, and Bootstrap's spacing but for half the gap
+under the title (`1rem`), sliding down into place. It's a native modal `<dialog>` (`role="alertdialog"`), so it needs no Bootstrap script: the page behind can't be reached while it's open, Tab stays inside it,
 and the focus goes back to what had it once it closes. Prompts are asked one at a time, with the form dialogs below: one asked while
 another shows waits until that one is answered. Everything in it is text, never markup.
 
@@ -102,7 +102,7 @@ if (await dialog.closed) apply();
 ```
 
 - **It's drawn and animated as a prompt is**, from the same rules (`.kit-dialog`): the glyph beside the title, the
-  close button, Bootstrap's spacing, sliding down into place, with the body's rows `0.75rem` apart. It's a native
+  close button, the same spacing, sliding down into place, with the body's rows `0.75rem` apart. It's a native
   modal `<dialog>` named by its title, so the page behind can't be reached and Tab stays inside it. It's in the page
   only while it shows: `element` is the `<dialog>`.
 - **The actions** are its buttons, left to right, each `{ label, value, variant }`: `btn-secondary` unless it names its
