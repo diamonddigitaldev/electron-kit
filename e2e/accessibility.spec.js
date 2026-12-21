@@ -17,7 +17,7 @@
 const fs = require("fs");
 const path = require("path");
 const { default: AxeBuilder } = require("@axe-core/playwright");
-const { test, expect } = require("./helpers/demo");
+const { test, expect, transitionsDone } = require("./helpers/demo");
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const APP_ACCENTS = ["file-converter", "media-player", "dropgate"];
@@ -46,7 +46,7 @@ async function everyPlace(demo, main, where) {
             if (tab) await main.getByRole("tab", { name: tab }).click();
             // Let the hover and the switch's transitions finish, so axe reads the colours at rest.
             await main.mouse.move(0, 0);
-            await main.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+            await transitionsDone(main);
             const place = `${where}, ${collapsed ? "collapsed" : "expanded"}, ${tab ? `Settings > ${tab}` : view}`;
             found.push(...(await violations(main)).map((line) => `${place}: ${line}`));
         }
@@ -91,7 +91,7 @@ test("axe finds nothing in the bottom bar, or with its panel open, in both theme
             for (const open of [false, true]) {
                 if (open) await item.click();
                 await main.mouse.move(0, 0);
-                await main.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+                await transitionsDone(main);
                 const place = `${name ?? "the demo"}'s accent, the ${theme} theme, the bar${open ? " with its panel open" : ""}`;
                 found.push(...(await violations(main)).map((line) => `${place}: ${line}`));
             }

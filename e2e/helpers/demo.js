@@ -56,6 +56,20 @@ const toServer = (url) => /^(https?|wss?):$/.test(new URL(url).protocol);
 const ready = (page) => expect(page.locator("body[data-ready=true]")).toBeAttached({ timeout: 15_000 });
 
 /**
+ * Wait until no transition is running in a page, so its colours are read at rest.
+ * @param {import("@playwright/test").Page} page
+ */
+async function transitionsDone(page) {
+    // getAnimations() brings the page's styles up to date first, so it sees any just started.
+    // One replaced on the way (a colour that changes again) is cancelled, which rejects its finished: look
+    // again until none is running, so the one in its place is waited for too.
+    await page.evaluate(async () => {
+        const running = () => document.getAnimations().filter((a) => a instanceof CSSTransition && a.playState !== "finished");
+        for (let left = running(); left.length > 0; left = running()) await Promise.all(left.map((a) => a.finished.catch(() => {})));
+    });
+}
+
+/**
  * Wait until a page is drawn in a theme: the kit's theme.js has stamped it on
  * <html>, and the transitions the switch started have finished.
  * @param {import("@playwright/test").Page} page
@@ -63,8 +77,7 @@ const ready = (page) => expect(page.locator("body[data-ready=true]")).toBeAttach
  */
 async function showsTheme(page, theme) {
     await expect(page.locator("html")).toHaveAttribute("data-bs-theme", theme);
-    // getAnimations() brings the page's styles up to date first, so it sees the transitions the switch started.
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+    await transitionsDone(page);
 }
 
 /** One run of the demo. */
@@ -280,4 +293,4 @@ ${stderr}`);
     },
 });
 
-module.exports = { test, expect, showsTheme };
+module.exports = { test, expect, showsTheme, transitionsDone };
