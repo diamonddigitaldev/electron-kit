@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const { default: AxeBuilder } = require("@axe-core/playwright");
 const { over, contrastRatio } = require("../testing/contrast");
-const { test, expect } = require("./helpers/demo");
+const { test, expect, transitionsDone } = require("./helpers/demo");
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const APP_ACCENTS = ["file-converter", "media-player", "dropgate"];
@@ -609,7 +609,7 @@ test("axe finds nothing in the Queue with a selection and its bar, in both theme
                     await main.mouse.move(0, 0);
                     await expect(main.locator("#queue-view .kit-card:hover")).toHaveCount(0);
                 }
-                await main.evaluate(() => Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished)));
+                await transitionsDone(main);
                 const { violations } = await new AxeBuilder({ page: main }).setLegacyMode(true).include("#queue-view").withTags(WCAG_22_AA).analyze();
                 found.push(...violations.flatMap((v) => v.nodes.map((node) => `${accent ?? "demo"}, ${theme}${hovered ? ", hovered" : ""}: ${v.id}: ${node.target.join(" ")}: ${node.failureSummary.replace(/\s+/g, " ")}`)));
             }
