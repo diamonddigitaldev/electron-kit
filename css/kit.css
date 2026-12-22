@@ -1057,8 +1057,12 @@ a:hover {
 /* The list it shows. The fills are solid colours, so a tint of black is the
    one inset that shows on all four, and keeps the text's contrast (darker
    under white text, a little lighter than the fill's own under black). No row
-   is dimmed: a faded row fails AA on the success and danger fills. */
+   is dimmed: a faded row fails AA on the success and danger fills. Its
+   scrollbar's thumb is the toast's own text colour, not the theme's, which is
+   under 3:1 on every fill; at 75% it's 3.5:1 or more on all four. */
 .toast-detail {
+    --scrollbar-thumb:       color-mix(in srgb, currentColor 75%, transparent);
+    --scrollbar-thumb-hover: currentColor;
     max-height: 12rem;
     margin: 0.4rem 0 0;
     padding: 0.4rem 0.6rem;

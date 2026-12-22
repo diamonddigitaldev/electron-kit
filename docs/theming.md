@@ -71,7 +71,8 @@ Every element that scrolls, in every app on the kit, has a thin scrollbar, verti
 CSS of its own: 6px (`--scrollbar-width`), no arrow buttons, the thumb on a track that isn't drawn. The thumb is
 the theme's text colour at half (`--scrollbar-thumb`), 3:1 or more against the page in both themes (3.12:1 light,
 4.07:1 dark), and darker (lighter, in the dark theme) while hovered (`--scrollbar-thumb-hover`, 0.7). Each theme
-sets the two thumb tokens on its own root, so a part of the page in the other theme has its own.
+sets the two thumb tokens on its own root, so a part of the page in the other theme has its own. A toast's list
+sets them from the toast's own text colour, since it sits on the toast's fill.
 
 An 8px gap (`--scrollbar-gap`) keeps the thumb clear of the content: to the left of a vertical bar, above a
 horizontal one. It's part of the bar, so every scroller has it with no padding of its own, and only while it

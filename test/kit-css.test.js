@@ -96,11 +96,14 @@ test("kit.css has the house tokens, in :root, with their values", () => {
     assert.deepEqual(Object.keys(root).sort(), Object.keys(TOKENS).sort(), "kit.css's :root holds the tokens and nothing else");
 });
 
-test("each token is set once, outside reduced motion", () => {
+test("each token is set once, outside reduced motion, but for the scrollbar's thumb in a toast's list", () => {
     for (const name of [...Object.keys(TOKENS), ...Object.keys(THEME_TOKENS)]) {
-        const set = KIT_RULES.filter((r) => Object.hasOwn(r.declarations, name));
+        const set = KIT_RULES.filter((r) => r.selector !== ".toast-detail" && Object.hasOwn(r.declarations, name));
         assert.equal(set.length, 1, name);
     }
+    // The list sits on the toast's fill, so its thumb is the toast's text colour.
+    const list = Object.entries(rule(".toast-detail")).filter(([name]) => name.startsWith("--"));
+    assert.deepEqual(list, [["--scrollbar-thumb", "color-mix(in srgb, currentColor 75%, transparent)"], ["--scrollbar-thumb-hover", "currentColor"]]);
 });
 
 test("kit.css leaves the accent to the app: it sets none of the accent's eight values", () => {

@@ -209,17 +209,31 @@ for (const forcedColors of ["none", "active"]) test(`a sideways bar's gap is abo
     }
 });
 
-test("a toast's list keeps the gap too", async ({ demo }) => {
+test("a toast's list keeps the gap, its thumb 3:1 or more on every toast's fill, in both themes, hovered too", async ({ demo }) => {
     const main = await demo.mainWindow();
-    await main.evaluate(() => window.kit.ui.toast("Skipped 40 files.", {
-        type: "warning",
-        action: { label: "Show Them", items: () => Array.from({ length: 40 }, (_, i) => `clip-${i}.mp4`) },
-    }));
-    await main.getByRole("button", { name: "Show Them" }).click();
-    const list = main.locator(".toast-detail");
-    await expect(list).toBeVisible();
-    // The 6px thumb and the 8px gap, taken from the list's width.
-    expect(await list.evaluate((el) => el.offsetWidth - el.clientWidth)).toBe(14);
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    const seen = {};
+    for (const type of ["info", "success", "warning", "danger"]) {
+        await main.evaluate((type) => window.kit.ui.toast("Skipped 40 files.", {
+            type,
+            action: { label: "Show Them", items: () => Array.from({ length: 40 }, (_, i) => `clip-${i}.mp4`) },
+        }), type);
+        await main.getByRole("button", { name: "Show Them" }).click();
+        const list = main.locator(".toast-detail");
+        await expect(list).toBeVisible();
+        for (const theme of ["light", "dark"]) {
+            await demo.useTheme(main, theme);
+            const { column, row } = await drawnBar(main, list);
+            const track = column.at(-1);
+            expect(row.map((pixel) => !same(pixel, track)), `${type}, ${theme}: 8px of gap, then the 6px thumb`).toEqual([...Array(8).fill(false), ...Array(6).fill(true)]);
+            seen[`${type}, ${theme}`] = Math.round(contrastRatio(row.at(-3), track) * 100) / 100;
+        }
+        // Hovered, it's the toast's text colour in full.
+        expect(await list.evaluate((el) => getComputedStyle(el).getPropertyValue("--scrollbar-thumb-hover").trim().toLowerCase())).toBe("currentcolor");
+        await main.locator("#toast-host .toast-note").evaluateAll((notes) => notes.forEach((note) => note.remove()));
+    }
+    expect(Object.keys(seen)).toHaveLength(8);
+    expect(Object.entries(seen).filter(([, ratio]) => ratio < 3), JSON.stringify(seen)).toEqual([]);
 });
 
 test("an element that sets the standard scrollbar-width gets Chromium's own bar, as the docs say", async ({ demo }) => {
