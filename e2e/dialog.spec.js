@@ -126,7 +126,7 @@ test("a form's anatomy: a modal named by its title, the glyph, the app's own row
             helpLine: style(".form-text.reserved").lineHeight,
         };
     });
-    expect(look).toEqual({ width: 500, shadow: "none", padding: ["16px", "16px", "12px"], gap: "12px", help: look.helpLine, helpLine: look.helpLine });
+    expect(look).toEqual({ width: 500, shadow: "none", padding: ["16px 16px 8px", "8px 16px 16px", "12px"], gap: "12px", help: look.helpLine, helpLine: look.helpLine });
     // An empty help line keeps its height.
     expect(await dialog.locator(".form-text.reserved").first().evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(15);
     await main.keyboard.press("Escape");

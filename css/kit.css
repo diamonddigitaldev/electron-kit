@@ -1663,11 +1663,12 @@ a:hover {
    drift: a native modal <dialog>, drawn as Dropgate's Upload
    Security Warning, a Bootstrap centred modal, is (Will, D73): its surface,
    border and radius with no shadow, a half-black backdrop, no rules between
-   header, body and footer, and Bootstrap's own spacing; the glyph beside the
-   title, in a warning's or a danger's colour for those; the body in the
-   page's text, and a detail under it, small and grey. Without Bootstrap's
-   script. It slides down 50px into place, as Bootstrap's does, over
-   --dur-default, and back up as it goes (.leaving). */
+   header, body and footer, and Bootstrap's own spacing, but half its gap
+   under the title (1rem, not 2rem); the glyph beside the title, in a
+   warning's or a danger's colour for those; the body in the page's text, and
+   a detail under it, small and grey. Without Bootstrap's script. It slides
+   down 50px into place, as Bootstrap's does, over --dur-default, and back up
+   as it goes (.leaving). */
 .kit-dialog {
     width: min(500px, calc(100% - 1rem));
     padding: 0;
@@ -1713,7 +1714,7 @@ a:hover {
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 1rem;
+    padding: 1rem 1rem 0.5rem;
 }
 
 .kit-dialog-title {
@@ -1733,7 +1734,7 @@ a:hover {
 }
 
 .kit-dialog-body {
-    padding: 1rem;
+    padding: 0.5rem 1rem 1rem;
 }
 
 .kit-dialog-text {

@@ -397,7 +397,7 @@ test("a prompt looks like Dropgate's Upload Security Warning: the body, a small 
             padding: [style(".kit-dialog-header").padding, style(".kit-dialog-body").padding, style(".kit-dialog-footer").padding],
         };
     });
-    expect(look).toEqual({ shadow: "none", body: true, detailSmaller: true, cancel: "btn btn-secondary", padding: ["16px", "16px", "12px"] });
+    expect(look).toEqual({ shadow: "none", body: true, detailSmaller: true, cancel: "btn btn-secondary", padding: ["16px 16px 8px", "8px 16px 16px", "12px"] });
     await main.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 

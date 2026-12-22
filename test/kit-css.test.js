@@ -327,6 +327,14 @@ test("the Settings tabs sit on a thin line, with a bar in the accent's fill that
     assert.equal(bar.transition.replace(/\s+/g, " "), "transform var(--dur-default) var(--ease-standard), width var(--dur-default) var(--ease-standard)");
 });
 
+test("a dialog's title sits 1rem above its content, half of it the header's and half the body's, in prompts and forms alike", () => {
+    assert.equal(rule(".kit-dialog-header").padding, "1rem 1rem 0.5rem");
+    assert.equal(rule(".kit-dialog-body").padding, "0.5rem 1rem 1rem");
+    // No other rule sets them apart for one kind of dialog.
+    const padded = KIT_RULES.filter((r) => /kit-dialog-(header|body)/.test(r.selector) && Object.keys(r.declarations).some((name) => name.startsWith("padding")));
+    assert.deepEqual(padded.map((r) => r.selector), [".kit-dialog-header", ".kit-dialog-body"]);
+});
+
 test("a form dialog is a prompt's dialog with its rows apart, and the house's help line keeps its height", () => {
     assert.deepEqual(rule(".kit-form-dialog .kit-dialog-body"), { display: "flex", "flex-direction": "column", gap: "0.75rem" });
     assert.deepEqual(rule(".form-text.reserved"), { "min-height": "1.5em" });
