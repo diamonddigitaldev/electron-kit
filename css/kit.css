@@ -79,9 +79,11 @@
     --focus-ring-offset: 2px;
 
     /* -- Scrollbar ----------------------------------------------------------
-       Every scroller's (Scrollbars, below): how thick it is. Its thumb is
-       each theme's (the theme's own tokens, next). */
+       Every scroller's (Scrollbars, below): how thick its thumb is, and the
+       clear space between it and the content. The thumb's colour is each
+       theme's (the theme's own tokens, next). */
     --scrollbar-width: 6px;
+    --scrollbar-gap:   8px;
 }
 
 /* The scrollbar's thumb: the theme's text colour at half, 3:1 or more against
@@ -145,16 +147,35 @@ a:hover {
    scrollbar-width: thin, which still draws an arrow button at each end on
    Windows and Linux. The standard properties are left unset: Chromium ignores
    these wherever either is set, so an app that sets one on an element gets
-   Chromium's own bar there. */
+   Chromium's own bar there.
+
+   The gap is part of the bar: the bar is wider than its thumb, and the thumb
+   has a transparent border on the content's side, its colour kept inside it.
+   So every scroller has the gap, whatever its padding, and only while it
+   scrolls. The thumb's corners are written out, across / down, since a border
+   takes its width off the curve inside it: 50rem would square them. */
 ::-webkit-scrollbar {
-    width: var(--scrollbar-width);
-    height: var(--scrollbar-width);
+    width: calc(var(--scrollbar-width) + var(--scrollbar-gap));
+    height: calc(var(--scrollbar-width) + var(--scrollbar-gap));
     background-color: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-    border-radius: var(--radius-pill);
+    --round: calc(var(--scrollbar-width) / 2);
+    --round-gap: calc(var(--scrollbar-gap) + var(--round));
+    border: 0 solid transparent;
     background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+    border-left-width: var(--scrollbar-gap);
+    border-radius: var(--round-gap) var(--round) var(--round) var(--round-gap) / var(--round);
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+    border-top-width: var(--scrollbar-gap);
+    border-radius: var(--round) / var(--round-gap) var(--round-gap) var(--round) var(--round);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -163,6 +184,17 @@ a:hover {
 
 ::-webkit-scrollbar-corner {
     background-color: transparent;
+}
+
+/* Under forced colours (Windows' contrast themes), Chromium would draw the
+   thumb's transparent border and hide its fill, so the gap would be the part
+   seen. The thumb opts out, and takes the contrast theme's own text colour. */
+@media (forced-colors: active) {
+    ::-webkit-scrollbar-thumb,
+    ::-webkit-scrollbar-thumb:hover {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
 }
 
 /* Bootstrap's progress bar sets --bs-progress-bar-bg to a literal #0d6efd
@@ -1025,8 +1057,12 @@ a:hover {
 /* The list it shows. The fills are solid colours, so a tint of black is the
    one inset that shows on all four, and keeps the text's contrast (darker
    under white text, a little lighter than the fill's own under black). No row
-   is dimmed: a faded row fails AA on the success and danger fills. */
+   is dimmed: a faded row fails AA on the success and danger fills. Its
+   scrollbar's thumb is the toast's own text colour, not the theme's, which is
+   under 3:1 on every fill; at 75% it's 3.5:1 or more on all four. */
 .toast-detail {
+    --scrollbar-thumb:       color-mix(in srgb, currentColor 75%, transparent);
+    --scrollbar-thumb-hover: currentColor;
     max-height: 12rem;
     margin: 0.4rem 0 0;
     padding: 0.4rem 0.6rem;
@@ -1376,12 +1412,13 @@ a:hover {
 
 /* -- The card grid ------------------------------------------------------------------
    kit.ui.cardGrid(): as many columns of at least 272px as fit, the cards
-   filling each row. A selected card takes the accent's active washes; one
+   filling each row, or one as wide as there is where 272px doesn't fit, so
+   the page never scrolls sideways. A selected card takes the accent's active washes; one
    that's selected and hovered keeps a stronger fill, so it never reads as
    less selected than one only hovered. */
 .kit-card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(272px, 100%), 1fr));
     gap: 0.75rem;
     align-content: start;
 }

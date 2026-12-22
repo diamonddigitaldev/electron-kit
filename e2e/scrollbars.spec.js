@@ -3,9 +3,10 @@
 // The kit's scrollbars, in real Electron: every element that scrolls has a
 // thin bar, 6px, with no arrow buttons, its thumb the theme's text colour at
 // half on a track that isn't drawn, 3:1 or more against the page in both
-// themes. Measured on what the window draws, not only on what the page
-// computes: Chromium's standard scrollbar-width: thin is thin too, but still
-// draws an arrow button at each end, on Windows and on Linux.
+// themes, and 8px clear of the content. Measured on what the window draws,
+// not only on what the page computes: Chromium's standard scrollbar-width:
+// thin is thin too, but still draws an arrow button at each end, on Windows
+// and on Linux.
 
 const { test, expect } = require("./helpers/demo");
 const { contrastRatio, over, parseColor } = require("../testing/contrast");
@@ -15,6 +16,16 @@ test.use({ demoSwitches: ["--force-device-scale-factor=1"] });
 
 /** A scroller of each kind the kit draws, reached and made to scroll. */
 const SCROLLERS = {
+    // A section, the Queue, its cards taller than the window: it scrolls as it is.
+    "a section": async (main) => {
+        await main.getByRole("button", { name: "Queue", exact: true }).click();
+        const section = main.locator(".app-content");
+        await section.evaluate((el) => {
+            el.querySelector(".zz-filler")?.remove();
+            el.append(Object.assign(document.createElement("div"), { className: "zz-filler", style: "flex: none; height: 2000px" }));
+        });
+        return section;
+    },
     // The Settings pane, on the Update tab, taller than the window: it scrolls as it is.
     "the Settings pane": async (main) => {
         await main.getByRole("button", { name: "Settings", exact: true }).click();
@@ -73,9 +84,11 @@ function computedBar(scroller) {
 }
 
 /**
- * The vertical bar as the window draws it: the column of pixels down its
- * middle, from the top of the scroller to the bottom, scrolled to the top.
- * A rounded scroller's corners clip its bar, so they're left out.
+ * The vertical bar as the window draws it, the scroller scrolled to the top:
+ * the column of pixels down the thumb's middle, from the top of the scroller
+ * to the bottom, and the row across the bar, from the content's side to the
+ * scroller's edge, 10px down, where the thumb is. A rounded scroller's corners
+ * clip its bar, so they're left out.
  */
 async function drawnBar(main, scroller) {
     const box = await scroller.evaluate((el) => {
@@ -91,21 +104,24 @@ async function drawnBar(main, scroller) {
     // Parked where nothing hovers, so the thumb is at rest.
     await main.mouse.move(380, 12);
     const png = await main.screenshot({ clip: box, animations: "disabled" });
-    return main.evaluate(async ({ bytes, x }) => {
+    return main.evaluate(async ({ bytes }) => {
         const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]), { colorSpaceConversion: "none" });
         const canvas = new OffscreenCanvas(image.width, image.height);
         const context = canvas.getContext("2d");
         context.drawImage(image, 0, 0);
-        const data = context.getImageData(x, 0, 1, image.height).data;
-        return Array.from({ length: image.height }, (_, i) => ({ r: data[i * 4], g: data[i * 4 + 1], b: data[i * 4 + 2], a: 1 }));
-    }, { bytes: [...png], x: Math.floor(box.width / 2) });
+        const pixels = (...area) => {
+            const { data } = context.getImageData(...area);
+            return Array.from({ length: data.length / 4 }, (_, i) => ({ r: data[i * 4], g: data[i * 4 + 1], b: data[i * 4 + 2], a: 1 }));
+        };
+        return { column: pixels(image.width - 3, 0, 1, image.height), row: pixels(0, 10, image.width, 1) };
+    }, { bytes: [...png] });
 }
 
 /** Two drawn colours that are the same, give or take a step of rounding. */
 const same = (x, y) => ["r", "g", "b"].every((c) => Math.abs(x[c] - y[c]) <= 2);
 
 for (const theme of ["light", "dark"]) {
-    test(`every scroller's bar is 6px, with no arrow buttons, its thumb 3:1 or more against the page: ${theme}`, async ({ demo }) => {
+    test(`every scroller's bar is 6px, 8px clear of its content, with no arrow buttons, its thumb 3:1 or more against the page: ${theme}`, async ({ demo }) => {
         const main = await demo.mainWindow();
         const win = await demo.app.browserWindow(main);
         await win.evaluate((w) => w.setContentSize(760, 600));
@@ -117,19 +133,19 @@ for (const theme of ["light", "dark"]) {
             await expect.poll(() => scroller.evaluate((el) => el.scrollHeight > el.clientHeight * 2), name).toBe(true);
 
             // What the page computes: the standard properties left alone (Chromium ignores ::-webkit-scrollbar
-            // wherever either is set), and the kit's bar, 6px each way, its track not drawn, its thumb the
-            // theme's text colour at half.
+            // wherever either is set), and the kit's bar, 14px each way (the thumb's 6px and the 8px gap), its
+            // track not drawn, its thumb the theme's text colour at half.
             const bar = await computedBar(scroller);
             expect(bar.standard, name).toEqual(["auto", "auto"]);
-            expect([bar.width, bar.height, bar.track, bar.thickness], name).toEqual(["6px", "6px", "rgba(0, 0, 0, 0)", 6]);
+            expect([bar.width, bar.height, bar.track, bar.thickness], name).toEqual(["14px", "14px", "rgba(0, 0, 0, 0)", 14]);
             const text = parseColor(bar.text);
             expect(parseColor(bar.thumb), name).toEqual({ r: text.r, g: text.g, b: text.b, a: 0.5 });
             const page = bar.layers.reverse().reduce((below, layer) => over(layer, below), { r: 255, g: 255, b: 255, a: 1 });
             const computed = contrastRatio(bar.thumb, page);
 
-            // What the window draws, down the bar's middle: the thumb from its very top, where an arrow button
+            // What the window draws, down the thumb's middle: the thumb from its very top, where an arrow button
             // would be, then the page to the very bottom, where the other would be.
-            const column = await drawnBar(main, scroller);
+            const { column, row } = await drawnBar(main, scroller);
             const track = column.at(-1);
             expect(same(track, page), `${name}: the track isn't drawn`).toBe(true);
             const marked = column.map((pixel) => !same(pixel, track));
@@ -138,6 +154,8 @@ for (const theme of ["light", "dark"]) {
             expect(start, `${name}: the thumb starts at the top`).toBeLessThanOrEqual(1);
             expect(end, `${name}: the thumb is drawn`).toBeGreaterThanOrEqual(8);
             expect(marked.slice(end).includes(true), `${name}: nothing is drawn under the thumb`).toBe(false);
+            // Across the bar: the gap, where the page shows, then the thumb to the scroller's edge.
+            expect(row.map((pixel) => !same(pixel, track)), `${name}: 8px of gap, then the 6px thumb`).toEqual([...Array(8).fill(false), ...Array(6).fill(true)]);
             const drawn = contrastRatio(column[Math.floor(end / 2)], track);
             seen[name] = [Math.round(computed * 100) / 100, Math.round(drawn * 100) / 100];
 
@@ -152,6 +170,72 @@ for (const theme of ["light", "dark"]) {
     });
 }
 
+for (const forcedColors of ["none", "active"]) test(`a sideways bar's gap is above its thumb, and both thumbs' ends are round: forced colours ${forcedColors}`, async ({ demo }) => {
+    const main = await demo.mainWindow();
+    // Forced colours are Windows' contrast themes. The light one's text is black on white, as the boxes are.
+    await main.emulateMedia({ forcedColors, colorScheme: "light" });
+    const [vertical, horizontal] = await main.evaluate(() => {
+        // Black on white, so each pixel says how much of it is thumb.
+        const boxes = ["width: 100px; height: 2000px", "width: 2000px; height: 100px"].map((size, i) => {
+            const box = Object.assign(document.createElement("div"), { className: "zz-box", style: `position: fixed; z-index: 9999; top: 0; left: ${i * 220}px; width: 200px; height: 200px; overflow: auto; background: #fff; --scrollbar-thumb: #000` });
+            box.append(Object.assign(document.createElement("div"), { style: size }));
+            document.body.append(box);
+            return box;
+        });
+        return boxes.map((box) => [box.offsetWidth - box.clientWidth, box.offsetHeight - box.clientHeight]);
+    });
+    expect({ vertical, horizontal }).toEqual({ vertical: [14, 0], horizontal: [0, 14] });
+    await main.mouse.move(600, 400);
+    const png = await main.screenshot({ clip: { x: 0, y: 0, width: 420, height: 200 }, animations: "disabled" });
+    const drawn = await main.evaluate(async (bytes) => {
+        const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]), { colorSpaceConversion: "none" });
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+        context.drawImage(image, 0, 0);
+        const dark = (x, y) => context.getImageData(x, y, 1, 1).data[0] < 128;
+        const bar = Array.from({ length: 14 }, (_, i) => i);
+        return {
+            // Across each bar, the content's side first, at its thumb's middle and at its very start.
+            vertical: { middle: bar.map((i) => dark(186 + i, 10)), start: bar.map((i) => dark(186 + i, 0)) },
+            horizontal: { middle: bar.map((i) => dark(230, 186 + i)), start: bar.map((i) => dark(220, 186 + i)) },
+        };
+    }, [...png]);
+    const middle = [...Array(8).fill(false), ...Array(6).fill(true)];
+    for (const [name, bar] of Object.entries(drawn)) {
+        expect(bar.middle, name).toEqual(middle);
+        // Round: the thumb's first line of pixels is its middle ones only.
+        const start = bar.start.slice(8);
+        expect([start[0], start[5]], `${name}: its corners are cut`).toEqual([false, false]);
+        expect(start.includes(true), `${name}: its middle is drawn`).toBe(true);
+    }
+});
+
+test("a toast's list keeps the gap, its thumb 3:1 or more on every toast's fill, in both themes, hovered too", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    const seen = {};
+    for (const type of ["info", "success", "warning", "danger"]) {
+        await main.evaluate((type) => window.kit.ui.toast("Skipped 40 files.", {
+            type,
+            action: { label: "Show Them", items: () => Array.from({ length: 40 }, (_, i) => `clip-${i}.mp4`) },
+        }), type);
+        await main.getByRole("button", { name: "Show Them" }).click();
+        const list = main.locator(".toast-detail");
+        await expect(list).toBeVisible();
+        for (const theme of ["light", "dark"]) {
+            await demo.useTheme(main, theme);
+            const { column, row } = await drawnBar(main, list);
+            const track = column.at(-1);
+            expect(row.map((pixel) => !same(pixel, track)), `${type}, ${theme}: 8px of gap, then the 6px thumb`).toEqual([...Array(8).fill(false), ...Array(6).fill(true)]);
+            seen[`${type}, ${theme}`] = Math.round(contrastRatio(row.at(-3), track) * 100) / 100;
+        }
+        // Hovered, it's the toast's text colour in full.
+        expect(await list.evaluate((el) => getComputedStyle(el).getPropertyValue("--scrollbar-thumb-hover").trim().toLowerCase())).toBe("currentcolor");
+        await main.locator("#toast-host .toast-note").evaluateAll((notes) => notes.forEach((note) => note.remove()));
+    }
+    expect(Object.keys(seen)).toHaveLength(8);
+    expect(Object.entries(seen).filter(([, ratio]) => ratio < 3), JSON.stringify(seen)).toEqual([]);
+});
+
 test("an element that sets the standard scrollbar-width gets Chromium's own bar, as the docs say", async ({ demo }) => {
     const main = await demo.mainWindow();
     const thickness = await main.evaluate(() => {
@@ -164,6 +248,8 @@ test("an element that sets the standard scrollbar-width gets Chromium's own bar,
         kit.remove();
         return sizes;
     });
-    expect(thickness[1]).toBe(6);
+    expect(thickness[1]).toBe(14);
+    // Chromium's own thin bar, not the kit's.
     expect(thickness[0]).toBeGreaterThan(6);
+    expect(thickness[0]).not.toBe(14);
 });
