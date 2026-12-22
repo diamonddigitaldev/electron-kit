@@ -78,6 +78,8 @@ horizontal one. It's part of the bar, so every scroller has it with no padding o
 scrolls. The bar takes 14px in all. A scroller's own padding adds to it: the app's sections and the Settings tabs
 have 4px, so their cards sit 12px from the thumb.
 
+In a Windows contrast theme, the thumb is the theme's own text colour.
+
 It's drawn through `::-webkit-scrollbar`, not the standard `scrollbar-width: thin`, which in Chromium still draws
 an arrow button at each end, on Windows and on Linux. Chromium ignores `::-webkit-scrollbar` on an element that sets
 `scrollbar-width` or `scrollbar-color`, so `kit.css` sets neither, and an app shouldn't either: one that does gets

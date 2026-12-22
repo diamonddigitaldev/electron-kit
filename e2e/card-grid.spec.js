@@ -618,3 +618,12 @@ test("axe finds nothing in the Queue with a selection and its bar, in both theme
     }
     expect(found).toEqual([]);
 });
+
+test("in the narrowest window, the Queue's cards fit beside the scrollbar, with nothing to scroll sideways", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await (await demo.app.browserWindow(main)).evaluate((w) => w.setContentSize(480, 420));
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    const section = main.locator(".app-content");
+    await expect.poll(() => section.evaluate((el) => el.scrollHeight > el.clientHeight && el.clientWidth < 272)).toBe(true);
+    expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});

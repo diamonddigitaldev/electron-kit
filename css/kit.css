@@ -186,6 +186,17 @@ a:hover {
     background-color: transparent;
 }
 
+/* Under forced colours (Windows' contrast themes), Chromium would draw the
+   thumb's transparent border and hide its fill, so the gap would be the part
+   seen. The thumb opts out, and takes the contrast theme's own text colour. */
+@media (forced-colors: active) {
+    ::-webkit-scrollbar-thumb,
+    ::-webkit-scrollbar-thumb:hover {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+}
+
 /* Bootstrap's progress bar sets --bs-progress-bar-bg to a literal #0d6efd
    rather than to var(--bs-primary), so the accent is applied directly. A
    label inside the bar sits on the fill. */
@@ -1397,12 +1408,13 @@ a:hover {
 
 /* -- The card grid ------------------------------------------------------------------
    kit.ui.cardGrid(): as many columns of at least 272px as fit, the cards
-   filling each row. A selected card takes the accent's active washes; one
+   filling each row, or one as wide as there is where 272px doesn't fit, so
+   the page never scrolls sideways. A selected card takes the accent's active washes; one
    that's selected and hovered keeps a stronger fill, so it never reads as
    less selected than one only hovered. */
 .kit-card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(272px, 100%), 1fr));
     gap: 0.75rem;
     align-content: start;
 }

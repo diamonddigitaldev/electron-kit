@@ -12,6 +12,7 @@ const { ACCENT_PROPERTIES } = require("../testing");
 
 const KIT_CSS = fs.readFileSync(path.join(__dirname, "..", "css", "kit.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)";
+const FORCED_COLOURS = "@media (forced-colors: active)";
 
 /** The house tokens and their values. */
 const TOKENS = {
@@ -186,8 +187,8 @@ test("under reduced motion every duration token goes to (near) zero, the ambient
     }
 });
 
-test("kit.css has no at-rule but the tick's drawing, a toast's and a prompt's arrival, the unknown progress's slide, the dot's breath, a card's pulse, and reduced motion", () => {
-    assert.deepEqual(Object.keys(KIT_AT_RULES).sort(), ["@keyframes kit-backdrop-in", "@keyframes kit-dialog-in", "@keyframes kit-dot-breathe", "@keyframes kit-progress-slide", "@keyframes kit-status-pulse", "@keyframes kit-tick-draw", "@keyframes kit-toast-in", REDUCED_MOTION].sort());
+test("kit.css has no at-rule but the tick's drawing, a toast's and a prompt's arrival, the unknown progress's slide, the dot's breath, a card's pulse, forced colours, and reduced motion", () => {
+    assert.deepEqual(Object.keys(KIT_AT_RULES).sort(), ["@keyframes kit-backdrop-in", "@keyframes kit-dialog-in", "@keyframes kit-dot-breathe", "@keyframes kit-progress-slide", "@keyframes kit-status-pulse", "@keyframes kit-tick-draw", "@keyframes kit-toast-in", FORCED_COLOURS, REDUCED_MOTION].sort());
 });
 
 test("a card's running dot pulses, fading a little at the middle, timed by the ambient token; no other tone moves", () => {
@@ -375,6 +376,15 @@ test("every scrollbar keeps a gap on its content's side, inside the bar, and its
         "border-top-width": "var(--scrollbar-gap)",
         "border-radius": "var(--round) / var(--round-gap) var(--round-gap) var(--round) var(--round)",
     });
+});
+
+test("under forced colours the scrollbar's thumb keeps its gap clear, in the contrast theme's text colour, hovered too", () => {
+    const { rules, atRules } = rulesOf(KIT_AT_RULES[FORCED_COLOURS]);
+    assert.deepEqual(atRules, {});
+    assert.deepEqual(rules, [{
+        selector: "::-webkit-scrollbar-thumb, ::-webkit-scrollbar-thumb:hover",
+        declarations: { "forced-color-adjust": "none", "background-color": "CanvasText" },
+    }]);
 });
 
 test("the Update tab's cards fill the pane: nothing on a Settings tab caps its width but the channel's select", () => {

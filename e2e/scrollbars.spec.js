@@ -170,8 +170,10 @@ for (const theme of ["light", "dark"]) {
     });
 }
 
-test("a sideways bar's gap is above its thumb, and both thumbs' ends are round", async ({ demo }) => {
+for (const forcedColors of ["none", "active"]) test(`a sideways bar's gap is above its thumb, and both thumbs' ends are round: forced colours ${forcedColors}`, async ({ demo }) => {
     const main = await demo.mainWindow();
+    // Forced colours are Windows' contrast themes. The light one's text is black on white, as the boxes are.
+    await main.emulateMedia({ forcedColors, colorScheme: "light" });
     const [vertical, horizontal] = await main.evaluate(() => {
         // Black on white, so each pixel says how much of it is thumb.
         const boxes = ["width: 100px; height: 2000px", "width: 2000px; height: 100px"].map((size, i) => {
