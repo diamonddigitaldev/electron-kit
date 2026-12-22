@@ -102,10 +102,16 @@ jobs:
             if (bad) { console.log(`::error::The kit is ${want} in package.json, but not everywhere above.`); process.exit(1); }
           '
 
+  # On the oldest Node.js package.json's engines allows, and on the one every
+  # other job runs on.
   unit:
-    name: Unit and contract tests
+    name: Unit and contract tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,7 +119,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: package-lock.json
 

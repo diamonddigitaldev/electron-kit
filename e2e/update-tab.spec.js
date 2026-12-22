@@ -506,19 +506,23 @@ test("the download's bar shows only while it downloads, in the accent, and is go
     expect(parseColor(fill)).toEqual(parseColor(accent));
 
     // Finished: gone in the frame the state arrives in, never left at 100% or faded.
-    const goneAtOnce = () => main.evaluate(() => new Promise((resolve) => {
+    // Listening before the state is pushed: the push goes through main, and could arrive first.
+    const listen = () => main.evaluate(() => {
         const el = document.querySelector(".update-progress");
-        const stop = window.kitAPI.onUpdateStatus(() => requestAnimationFrame(() => {
-            stop?.();
-            resolve({ hidden: el.hidden, display: getComputedStyle(el).display });
-        }));
-    }));
+        window.progressSeen = new Promise((resolve) => {
+            const stop = window.kitAPI.onUpdateStatus(() => requestAnimationFrame(() => {
+                stop?.();
+                resolve({ hidden: el.hidden, display: getComputedStyle(el).display });
+            }));
+        });
+        // Nothing returned: evaluate() would wait for the promise.
+    });
     for (const ended of [{ state: "downloaded", version: "1.1.0", percent: 100, dot: true }, { state: "error", error: "download", version: "1.1.0", dot: true }]) {
         await push(demo, { state: "downloading", version: "1.1.0", percent: 90, dot: true });
         await expect(bar).toBeVisible();
-        const seen = goneAtOnce();
+        await listen();
         await push(demo, ended);
-        expect(await seen, ended.state).toEqual({ hidden: true, display: "none" });
+        expect(await main.evaluate(() => window.progressSeen), ended.state).toEqual({ hidden: true, display: "none" });
     }
     // The next download starts from empty.
     await push(demo, { state: "downloading", version: "1.1.0", percent: 0, dot: true });
