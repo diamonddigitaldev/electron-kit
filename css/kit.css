@@ -79,9 +79,11 @@
     --focus-ring-offset: 2px;
 
     /* -- Scrollbar ----------------------------------------------------------
-       Every scroller's (Scrollbars, below): how thick it is. Its thumb is
-       each theme's (the theme's own tokens, next). */
+       Every scroller's (Scrollbars, below): how thick its thumb is, and the
+       clear space between it and the content. The thumb's colour is each
+       theme's (the theme's own tokens, next). */
     --scrollbar-width: 6px;
+    --scrollbar-gap:   8px;
 }
 
 /* The scrollbar's thumb: the theme's text colour at half, 3:1 or more against
@@ -145,16 +147,35 @@ a:hover {
    scrollbar-width: thin, which still draws an arrow button at each end on
    Windows and Linux. The standard properties are left unset: Chromium ignores
    these wherever either is set, so an app that sets one on an element gets
-   Chromium's own bar there. */
+   Chromium's own bar there.
+
+   The gap is part of the bar: the bar is wider than its thumb, and the thumb
+   has a transparent border on the content's side, its colour kept inside it.
+   So every scroller has the gap, whatever its padding, and only while it
+   scrolls. The thumb's corners are written out, across / down, since a border
+   takes its width off the curve inside it: 50rem would square them. */
 ::-webkit-scrollbar {
-    width: var(--scrollbar-width);
-    height: var(--scrollbar-width);
+    width: calc(var(--scrollbar-width) + var(--scrollbar-gap));
+    height: calc(var(--scrollbar-width) + var(--scrollbar-gap));
     background-color: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-    border-radius: var(--radius-pill);
+    --round: calc(var(--scrollbar-width) / 2);
+    --round-gap: calc(var(--scrollbar-gap) + var(--round));
+    border: 0 solid transparent;
     background-color: var(--scrollbar-thumb);
+    background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:vertical {
+    border-left-width: var(--scrollbar-gap);
+    border-radius: var(--round-gap) var(--round) var(--round) var(--round-gap) / var(--round);
+}
+
+::-webkit-scrollbar-thumb:horizontal {
+    border-top-width: var(--scrollbar-gap);
+    border-radius: var(--round) / var(--round-gap) var(--round-gap) var(--round) var(--round);
 }
 
 ::-webkit-scrollbar-thumb:hover {

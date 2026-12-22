@@ -42,6 +42,7 @@ const TOKENS = {
     "--focus-ring-width": "2px",
     "--focus-ring-offset": "2px",
     "--scrollbar-width": "6px",
+    "--scrollbar-gap": "8px",
 };
 
 /** The tokens each theme sets on its own root, worked out from its own text colour. */
@@ -345,8 +346,15 @@ test("the scrollbar's thumb is each theme's text colour, at half and at 0.7 hove
 });
 
 test("every scrollbar is thin, its thumb the token's on a track that isn't drawn, with no arrow buttons", () => {
-    assert.deepEqual(rule("::-webkit-scrollbar"), { width: "var(--scrollbar-width)", height: "var(--scrollbar-width)", "background-color": "transparent" });
-    assert.deepEqual(rule("::-webkit-scrollbar-thumb"), { "border-radius": "var(--radius-pill)", "background-color": "var(--scrollbar-thumb)" });
+    const thickness = "calc(var(--scrollbar-width) + var(--scrollbar-gap))";
+    assert.deepEqual(rule("::-webkit-scrollbar"), { width: thickness, height: thickness, "background-color": "transparent" });
+    assert.deepEqual(rule("::-webkit-scrollbar-thumb"), {
+        "--round": "calc(var(--scrollbar-width) / 2)",
+        "--round-gap": "calc(var(--scrollbar-gap) + var(--round))",
+        border: "0 solid transparent",
+        "background-color": "var(--scrollbar-thumb)",
+        "background-clip": "padding-box",
+    });
     assert.deepEqual(rule("::-webkit-scrollbar-thumb:hover"), { "background-color": "var(--scrollbar-thumb-hover)" });
     assert.deepEqual(rule("::-webkit-scrollbar-corner"), { "background-color": "transparent" });
     // No rule draws an arrow button: Chromium draws none unless one is styled.
@@ -356,6 +364,17 @@ test("every scrollbar is thin, its thumb the token's on a track that isn't drawn
     for (const { selector, declarations } of KIT_RULES) {
         for (const name of ["scrollbar-width", "scrollbar-color", "scrollbar-gutter"]) assert.ok(!Object.hasOwn(declarations, name), `"${selector}" sets ${name}`);
     }
+});
+
+test("every scrollbar keeps a gap on its content's side, inside the bar, and its thumb's ends stay round", () => {
+    assert.deepEqual(rule("::-webkit-scrollbar-thumb:vertical"), {
+        "border-left-width": "var(--scrollbar-gap)",
+        "border-radius": "var(--round-gap) var(--round) var(--round) var(--round-gap) / var(--round)",
+    });
+    assert.deepEqual(rule("::-webkit-scrollbar-thumb:horizontal"), {
+        "border-top-width": "var(--scrollbar-gap)",
+        "border-radius": "var(--round) / var(--round-gap) var(--round-gap) var(--round) var(--round)",
+    });
 });
 
 test("the Update tab's cards fill the pane: nothing on a Settings tab caps its width but the channel's select", () => {
