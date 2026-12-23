@@ -46,6 +46,14 @@ test("every window has the house's secure web preferences, spell checking off un
     ]) assert.throws(() => secureWebPreferences(weaker), message, JSON.stringify(weaker));
 });
 
+test("a packaged app's main window can't have Developer Tools, even if the app asks; in development it can", async () => {
+    for (const isPackaged of [true, false]) {
+        const { kit } = await started({}, { isPackaged });
+        const win = kit.windows.createMain({ ...MAIN_OPTIONS, webPreferences: { devTools: true } });
+        assert.equal(win.options.webPreferences.devTools, !isPackaged);
+    }
+});
+
 test("the icon is picked for the platform from one name", () => {
     assert.equal(iconPath("/a/icon", "win32"), "/a/icon.ico");
     assert.equal(iconPath("/a/icon", "darwin"), "/a/icon.icns");

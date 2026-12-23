@@ -6,7 +6,8 @@
 //   in the page. An app may add its own (its preload), but asking for
 //   nodeIntegration, or turning contextIsolation or the sandbox off, throws.
 //   Spell checking is off unless asked for (start() gives every session no
-//   dictionaries anyway: D28);
+//   dictionaries anyway: D28). A packaged app's has no Developer Tools
+//   (dev-tools.js);
 // - its size and position kept: saved 500 ms after it's resized or moved, and
 //   as it closes, under windowBounds beside the settings (File Converter's own
 //   key, so its saved bounds carry over), and put back at the next launch. A
@@ -32,14 +33,15 @@ const SECURE = Object.freeze({ sandbox: true, contextIsolation: true, nodeIntegr
  * A window's web preferences: the house's secure ones, spell checking off
  * unless asked for, and the app's own. Throws if the app's would weaken them.
  * @param {Electron.WebPreferences} [own]
+ * @param {{ devTools?: boolean }} [options] - devTools: false in a packaged app, where Developer Tools never open.
  */
-function secureWebPreferences(own = {}) {
+function secureWebPreferences(own = {}, { devTools = true } = {}) {
     if (own.nodeIntegration === true) throw new Error("kit.windows: a window can't have nodeIntegration: the page gets Node through a preload instead.");
     if (own.nodeIntegrationInSubFrames === true || own.nodeIntegrationInWorker === true) throw new Error("kit.windows: a window can't have Node in its frames or workers.");
     if (own.contextIsolation === false) throw new Error("kit.windows: a window can't turn contextIsolation off.");
     if (own.sandbox === false) throw new Error("kit.windows: a window can't turn the sandbox off.");
     if (own.webSecurity === false) throw new Error("kit.windows: a window can't turn webSecurity off.");
-    return { spellcheck: false, ...own, ...SECURE };
+    return { spellcheck: false, ...own, ...SECURE, ...(devTools ? {} : { devTools: false }) };
 }
 
 /**
@@ -81,11 +83,11 @@ function checkMain(options) {
 
 /**
  * The windows module, which start() makes.
- * @param {{ bounds: { get(): object | null, set(bounds: object): void }, onMainCreated?: (win: Electron.BrowserWindow) => void }} options
- *   bounds: where the main window's bounds are kept (store.js). onMainCreated:
+ * @param {{ bounds: { get(): object | null, set(bounds: object): void }, devTools?: boolean, onMainCreated?: (win: Electron.BrowserWindow) => void }} options
+ *   bounds: where the main window's bounds are kept (store.js). devTools: false in a packaged app. onMainCreated:
  *   told about each main window made (instance.js sends it the files).
  */
-function createWindows({ bounds, onMainCreated = () => {} }) {
+function createWindows({ bounds, devTools = true, onMainCreated = () => {} }) {
     let main = null;
     let lastOptions = null;
 
@@ -107,7 +109,7 @@ function createWindows({ bounds, onMainCreated = () => {} }) {
      */
     function createMain(options) {
         checkMain(options);
-        const webPreferences = secureWebPreferences(options.webPreferences);
+        const webPreferences = secureWebPreferences(options.webPreferences, { devTools });
         if (main && !main.isDestroyed()) {
             if (main.isMinimized()) main.restore();
             main.show();

@@ -150,10 +150,9 @@ test("Settings has tabs across the top: the app's own, then Update, then Credits
 });
 
 
-test("the menu is the house menu, with the demo's own item, Settings on CmdOrCtrl+, and no Credits", async ({ demo }) => {
+test("the menu is the house menu, with the demo's own item, Settings on CmdOrCtrl+, no Credits, and Developer Tools only unpackaged", async ({ demo }) => {
     await demo.mainWindow();
-    const version = await demo.app.evaluate(({ app }) => app.getVersion());
-    expect(version, "the demo is a stable version, so it has no DevTools item").not.toContain("-");
+    const packaged = await demo.app.evaluate(({ app }) => app.isPackaged);
     expect(await appMenu(demo)).toEqual([{
         label: "Menu",
         submenu: [
@@ -162,9 +161,51 @@ test("the menu is the house menu, with the demo's own item, Settings on CmdOrCtr
             { id: "kit-settings", label: "Settings", accelerator: "CmdOrCtrl+," },
             { id: "kit-check-for-updates", label: "Check for Updates" },
             { label: "—" },
+            ...(packaged ? [] : [{ id: "kit-devtools", label: "Toggle Developer Tools", accelerator: "F12", role: "toggledevtools" }, { label: "—" }]),
             { id: "kit-exit", label: "Exit", accelerator: "Alt+F4", role: "quit" },
         ],
     }]);
+});
+
+test("Developer Tools: F12 opens them unpackaged; packaged, no key does, nor the app's own code", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const packaged = await demo.app.evaluate(({ app }) => app.isPackaged);
+    const win = await demo.app.browserWindow(main);
+    const isOpen = () => win.evaluate((w) => w.webContents.isDevToolsOpened());
+    // A click in the page first, so the keys go to it, and on to the menu.
+    await main.getByRole("button", { name: "Controls", exact: true }).click();
+    await main.getByLabel("A text field").click();
+
+    if (!packaged) {
+        await demo.pressKeys(main, "F12");
+        await expect.poll(isOpen).toBe(true);
+        return;
+    }
+
+    // F12, and the keys Electron's own default menu has for them (Windows and Linux, then macOS).
+    await demo.pressKeys(main, "F12");
+    await demo.pressKeys(main, "I", ["control", "shift"]);
+    await demo.pressKeys(main, "I", ["meta", "alt"]);
+    // The menu does get this window's keys: the next one reaches Settings.
+    await demo.pressKeys(main, ",", [process.platform === "darwin" ? "meta" : "control"]);
+    await expect.poll(() => showing(main)).toEqual(["settings"]);
+    expect(await isOpen()).toBe(false);
+
+    // Opened by code, the main window refuses them.
+    await win.evaluate((w) => w.webContents.openDevTools({ mode: "detach" }));
+    // In a window the kit didn't make, they're closed as they open.
+    const opened = await demo.app.evaluate(async ({ BrowserWindow }) => {
+        const own = new BrowserWindow({ show: false });
+        await own.loadURL("about:blank");
+        const fired = new Promise((resolve) => own.webContents.once("devtools-opened", () => resolve(true)));
+        own.webContents.openDevTools({ mode: "detach" });
+        const result = await fired;
+        globalThis.ownWindow = own;
+        return result;
+    });
+    expect(opened).toBe(true);
+    await expect.poll(() => demo.app.evaluate(() => globalThis.ownWindow.webContents.isDevToolsOpened())).toBe(false);
+    expect(await isOpen()).toBe(false);
 });
 
 test("CmdOrCtrl+, reaches Settings from any view, and puts focus on its selected tab", async ({ demo }) => {

@@ -27,11 +27,13 @@
 // its bounds kept (windows.js), and pushes the files the app is opened with to
 // its page (instance.js). kit.sessions.isolated() makes a session without the
 // kit's bridge, for a window such as a hidden transfer renderer, whose own
-// channels kit.ipc.handle() answers there only (sessions.js).
+// channels kit.ipc.handle() answers there only (sessions.js). It keeps
+// Developer Tools out of a packaged app (dev-tools.js).
 
 const path = require("path");
 const { app, BrowserWindow, session } = require("electron");
 const { CHANNELS, INVOKE, PUSH } = require("./channels");
+const devTools = require("./dev-tools");
 const info = require("./info");
 const instance = require("./instance");
 const ipc = require("./ipc");
@@ -166,7 +168,7 @@ function start(config = {}) {
     const updates = updater.createUpdater({ options: updater.checkUpdates(config.updates), app, settings: updaterSettings, send: sendUpdateStatus, log });
     const template = menu.menuTemplate({
         items: config.menu?.items,
-        version: app.getVersion(),
+        devTools: !app.isPackaged,
         checkForUpdates: () => updates.check().catch(() => {}),
     });
     started = true;
@@ -174,7 +176,7 @@ function start(config = {}) {
     const isolation = sessions.createSessions({ preloadId: PRELOAD_ID });
     let windows = null;
     const files = instance.createFiles({ files: except !== null, except: except ?? [], main: () => windows.main(), log });
-    windows = windowing.createWindows({ bounds: settings.bounds, onMainCreated: files.mainCreated });
+    windows = windowing.createWindows({ bounds: settings.bounds, devTools: !app.isPackaged, onMainCreated: files.mainCreated });
     files.listen({ isPackaged: app.isPackaged, appPath: app.getAppPath() });
 
     /**
@@ -208,6 +210,9 @@ function start(config = {}) {
     // With no languages, it has nothing to download. This covers the default
     // session and every partition, since it's in place before any is created.
     app.on("session-created", (ses) => ses.setSpellCheckerLanguages([]));
+
+    // A packaged app never shows Developer Tools, in any window.
+    devTools.keepDevToolsClosed(app);
 
     // The app quits with its last window, bar on macOS, where it stays until it's quit, and
     // makes its main window again when it's activated with none.
