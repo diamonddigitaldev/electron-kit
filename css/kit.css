@@ -242,6 +242,16 @@ a:hover {
     box-shadow: none;
 }
 
+/* -- Icons ----------------------------------------------------------------------
+   A Material icon is its name ("settings"), drawn as a glyph by the font, so
+   selecting one highlights it and copying it pastes the name. None can be,
+   the kit's or an app's own, while the text around it still can. !important,
+   so text that turns selection on for everything inside it doesn't bring its
+   icons back. */
+.material-icons-round {
+    user-select: none !important;
+}
+
 /* -- Checkboxes and switches ------------------------------------------------
    Bootstrap draws the tick and the switch's knob as background images, in
    literals of its own (#0d6efd, #86b7fe), which can't move. The kit draws
