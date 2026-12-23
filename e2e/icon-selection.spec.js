@@ -4,6 +4,9 @@
 // its name ("settings"), so selecting one highlights it and copying it pastes
 // the name. These tests drag, press Ctrl+A and copy, as a person would, then
 // look at the clipboard and at what the window draws.
+//
+// There's one clipboard, so don't run this file twice at once (--repeat-each
+// needs --workers=1): each run would read the other's copy.
 
 const { test, expect } = require("./helpers/demo");
 const { readPng } = require("../builder/sidebar");
