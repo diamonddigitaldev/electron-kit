@@ -207,10 +207,15 @@ Menu
   Settings                 CmdOrCtrl+,
   Check for Updates        (opens Settings > Update)
   ──────────
-  Toggle Developer Tools   F12        (pre-releases only: a version with a "-")
+  Toggle Developer Tools   F12        (in development only, never in a packaged app)
   ──────────
   Exit                     Alt+F4
 ```
+
+**A packaged app, pre-releases included, has no Developer Tools.** The menu has no item for them, F12 and
+Ctrl+Shift+I do nothing, and if the app's own code opens them in any window, the kit closes them. Run the app
+from its source (`electron .`) to use them. `start()` throws on an app's own menu item with the role
+`toggleDevTools` or `viewMenu`, which has it inside.
 
 There's no Credits item: Credits is the last tab of Settings. The menu is the main window's: a secondary
 window, if an app has one, calls `win.removeMenu()`, or on Windows and Linux it shows the same `Menu` bar. On macOS the app's own menu comes first,

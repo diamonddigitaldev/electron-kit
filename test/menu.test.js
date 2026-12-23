@@ -2,12 +2,13 @@
 
 // The house menu (main/menu.js) and the accelerator rule (main/accelerators.js):
 // one "Menu" with the app's items, then Settings on CmdOrCtrl+, and Check for
-// Updates, DevTools on pre-releases only, and Exit; and no accelerator Electron
+// Updates, DevTools in development only, and Exit; and no accelerator Electron
 // would take from a text field, which kit.start() refuses and
 // electron-kit/testing's assertNoBareAccelerators() fails.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const { loadMain, fakeAutoUpdater } = require("./helpers/main");
 const { PUSH } = require("../main/channels");
 const { isSafeAccelerator } = require("../main/accelerators");
@@ -19,9 +20,9 @@ const OPEN_FOLDER = { label: "Open Folder", accelerator: "CmdOrCtrl+Shift+O", cl
 /** A template's items as "label [accelerator]" lines, separators as "—", so its shape reads at a glance. */
 const shape = (items) => items.map((item) => (item.type === "separator" ? "—" : `${item.label ?? item.role}${item.accelerator ? ` [${item.accelerator}]` : ""}`));
 
-/** The menu the kit sets once the app is ready, started with this config, for this app version. */
-async function menuFor(config, { version = "1.2.3" } = {}) {
-    const loaded = loadMain({ version });
+/** The menu the kit sets once the app is ready, started with this config, for this app version: packaged, as shipped, unless told. */
+async function menuFor(config, { version = "1.2.3", isPackaged = true } = {}) {
+    const loaded = loadMain({ version, isPackaged });
     await loaded.main.start(config).ready;
     return { ...loaded, template: loaded.menus.application.template };
 }
@@ -46,16 +47,50 @@ test("with no items of the app's own, the menu starts at Settings", async () => 
     assert.deepEqual(shape(template[0].submenu), ["Settings [CmdOrCtrl+,]", "Check for Updates", "—", "Exit [Alt+F4]"]);
 });
 
-test("a pre-release has Toggle Developer Tools on F12; a stable release has none", async () => {
-    for (const version of ["2.0.0-beta.2", "1.0.0-alpha", "0.1.0-rc.1"]) {
-        const { template } = await menuFor({}, { version });
-        const devTools = template[0].submenu.find((item) => item.role === "toggleDevTools");
-        assert.deepEqual({ label: devTools?.label, accelerator: devTools?.accelerator }, { label: "Toggle Developer Tools", accelerator: "F12" }, version);
+/** Whether a menu item, or one inside it, opens Developer Tools. */
+const opensDevTools = (item) => /^(toggledevtools|viewmenu)$/i.test(item.role ?? "") || item.accelerator === "F12" || (item.submenu ?? []).some(opensDevTools);
+
+test("a packaged app has no Toggle Developer Tools and no F12, a pre-release included", async () => {
+    for (const version of ["2.0.0-beta.2", "1.0.0-alpha", "0.1.0-rc.1", "2.0.0", "0.0.0", "1.2.3+build.5"]) {
+        const { template } = await menuFor({ menu: { items: [OPEN_FILES] } }, { version });
+        assert.equal(template.some(opensDevTools), false, version);
+    }
+});
+
+test("an app run from its source has Toggle Developer Tools on F12, whatever its version", async () => {
+    for (const version of ["2.0.0-beta.2", "2.0.0"]) {
+        const { template } = await menuFor({}, { version, isPackaged: false });
+        assert.equal(template[0].submenu.find((item) => item.role === "toggleDevTools")?.id, "kit-devtools", version);
         assert.deepEqual(shape(template[0].submenu).slice(-4), ["—", "Toggle Developer Tools [F12]", "—", "Exit [Alt+F4]"], version);
     }
-    for (const version of ["2.0.0", "0.0.0", "1.2.3+build.5"]) {
-        const { template } = await menuFor({}, { version });
-        assert.equal(template[0].submenu.find((item) => item.role === "toggleDevTools"), undefined, version);
+});
+
+test("kit.start() refuses an app item that opens Developer Tools, packaged or not, before registering anything", () => {
+    const bad = [
+        [{ label: "Console", role: "toggleDevTools" }, "Console"],
+        [{ role: "toggledevtools" }, "toggledevtools"],
+        [{ role: "viewMenu" }, "viewMenu"],
+        [{ label: "Help", submenu: [{ label: "Deep", role: "toggleDevTools" }] }, "Deep"],
+    ];
+    for (const isPackaged of [true, false]) {
+        for (const [item, name] of bad) {
+            const { main, handlers } = loadMain({ isPackaged });
+            assert.throws(() => main.start({ menu: { items: [OPEN_FILES, item] } }), new RegExp(`can't open Developer Tools: "${name}"`), name);
+            assert.equal(handlers.size, 0, name);
+        }
+    }
+});
+
+test("Developer Tools opened in any window of a packaged app are closed; in development they stay open", async () => {
+    for (const isPackaged of [true, false]) {
+        const { main, electron } = loadMain({ isPackaged });
+        await main.start({}).ready;
+        const contents = new EventEmitter();
+        let closed = 0;
+        contents.closeDevTools = () => closed++;
+        electron.app.emit("web-contents-created", {}, contents);
+        contents.emit("devtools-opened");
+        assert.equal(closed, isPackaged ? 1 : 0, `packaged: ${isPackaged}`);
     }
 });
 
@@ -115,7 +150,7 @@ test("with no window given, the menu shows Settings in the focused window, else 
 
 test("on macOS the app's own menu comes first, with Quit in it, so there's no Exit", async () => {
     const { menuTemplate } = require("../main/menu");
-    const template = menuTemplate({ items: [OPEN_FILES], version: "1.0.0", platform: "darwin" });
+    const template = menuTemplate({ items: [OPEN_FILES], platform: "darwin" });
     assert.deepEqual(template.map((item) => item.role ?? item.label), ["appMenu", "Menu"]);
     assert.deepEqual(shape(template[1].submenu), ["Open Files [CmdOrCtrl+O]", "—", "Settings [CmdOrCtrl+,]", "Check for Updates"]);
 });

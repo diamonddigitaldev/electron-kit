@@ -8,7 +8,7 @@
 //       Settings                 CmdOrCtrl+,
 //       Check for Updates        (opens Settings > Update)
 //       ──────────
-//       Toggle Developer Tools   F12        (pre-releases only)
+//       Toggle Developer Tools   F12        (never in a packaged app)
 //       ──────────
 //       Exit                     Alt+F4
 //
@@ -18,9 +18,9 @@
 // the menu and the rail reach the same place. Check for Updates runs a check
 // too (kit.start() passes the updater's check()).
 //
-// Replacing Electron's default menu takes its F12 with it, and testers need the
-// console, so a pre-release (a version with a "-", such as 2.0.0-beta.2)
-// declares it; a stable release has none.
+// Toggle Developer Tools is there only when the app runs from its source. A
+// packaged app, a pre-release too, has no way to open them (dev-tools.js), and
+// an app's own item that would throws.
 //
 // On macOS the first menu is always the app's own, with Quit in it, so the kit
 // puts Electron's app menu first there and leaves Exit out.
@@ -31,6 +31,7 @@
 const { BrowserWindow, Menu } = require("electron");
 const { bareAccelerators, describeBare } = require("./accelerators");
 const { PUSH } = require("./channels");
+const { devToolsItems } = require("./dev-tools");
 
 /** The ids of the kit's own items, for the app's tests and the kit's. */
 const MENU_IDS = Object.freeze({
@@ -39,9 +40,6 @@ const MENU_IDS = Object.freeze({
     DEVTOOLS: "kit-devtools",
     EXIT: "kit-exit",
 });
-
-/** Whether a version is a pre-release: semver's "-" after the numbers. */
-const isPrerelease = (version) => /^\d+\.\d+\.\d+-/.test(version);
 
 /**
  * Show a view in a window's page: the window the menu was used in, else the
@@ -57,12 +55,17 @@ function showView(win, what) {
 
 /**
  * The house menu's template, with the app's items in it.
- * @param {{ items?: Electron.MenuItemConstructorOptions[], version: string, platform?: NodeJS.Platform, checkForUpdates?: () => unknown }} options
+ * @param {{ items?: Electron.MenuItemConstructorOptions[], devTools?: boolean, platform?: NodeJS.Platform, checkForUpdates?: () => unknown }} options
+ *   devTools: whether it has Toggle Developer Tools: only in an app that isn't packaged.
  *   checkForUpdates: runs a check, after Check for Updates has shown the Update tab.
  * @returns {Electron.MenuItemConstructorOptions[]}
  */
-function menuTemplate({ items = [], version, platform = process.platform, checkForUpdates = () => {} }) {
+function menuTemplate({ items = [], devTools = false, platform = process.platform, checkForUpdates = () => {} }) {
     if (!Array.isArray(items)) throw new Error("kit.start(): menu.items must be a list of menu items.");
+    const opensDevTools = devToolsItems(items);
+    if (opensDevTools.length) {
+        throw new Error(`kit.start(): menu.items can't open Developer Tools: ${opensDevTools.map((item) => JSON.stringify(item.label ?? item.role)).join(", ")}. The kit adds the item in development only.`);
+    }
 
     const submenu = [
         ...items,
@@ -72,7 +75,7 @@ function menuTemplate({ items = [], version, platform = process.platform, checkF
             showView(win, { view: "settings", tab: "update" });
             checkForUpdates();
         } },
-        ...(isPrerelease(version)
+        ...(devTools
             ? [{ type: "separator" }, { id: MENU_IDS.DEVTOOLS, label: "Toggle Developer Tools", accelerator: "F12", role: "toggleDevTools" }]
             : []),
         ...(platform === "darwin" ? [] : [{ type: "separator" }, { id: MENU_IDS.EXIT, label: "Exit", accelerator: "Alt+F4", role: "quit" }]),
@@ -89,4 +92,4 @@ function setMenu(template) {
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-module.exports = { menuTemplate, setMenu, isPrerelease, MENU_IDS };
+module.exports = { menuTemplate, setMenu, MENU_IDS };
