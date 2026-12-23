@@ -1,8 +1,14 @@
 # Page Components
 
-The page library's parts: toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
+The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
 
 [All the docs](README.md)
+
+## Icons
+
+A Material icon (`<span class="material-icons-round" aria-hidden="true">settings</span>`) can't be selected or
+copied, in the kit's parts or an app's own HTML, while the text around it still can. `kit.css` does it for the
+class, so an app needs no CSS of its own.
 
 ## Toasts
 
