@@ -15,7 +15,8 @@ room above the capitals than below the baseline, so a centred icon looks up to 1
 and Bootstrap's checkbox and switch labels, do this already. For the app's own:
 
 - **A button's label goes in a `<span>`** after its icon. Text on its own can't be styled, so it stays as it was.
-- **Any other text beside an icon** takes the class `kit-beside-icon`, in a row that centres its items.
+- **Any other text beside an icon** takes the class `kit-beside-icon`, in a row that centres its items. The icon is then
+  centred on the whole text, however many lines it's on.
 
 ```html
 <button type="button" class="btn btn-sm btn-secondary d-inline-flex align-items-center gap-1">
@@ -36,6 +37,9 @@ in the middle. It works with `btn-sm`, in an input group and in the kit's cards.
 > [!WARNING]
 > Never put `kit-beside-icon` on the icon. It moves the glyph and leaves its box where it was, so a check that
 > measures boxes misses it.
+
+Text that wraps avoids leaving one word alone on its last line: `kit.css` sets `text-wrap-style: pretty` on the page, so
+an app's own text has it too. Text boxes don't, as their lines would move while someone types.
 
 ## Toasts
 

@@ -242,6 +242,18 @@ a:hover {
     box-shadow: none;
 }
 
+/* -- Running text ---------------------------------------------------------------
+   Text on more than one line avoids leaving one word alone on the last. Not in
+   a text box, whose lines would move as they're typed. */
+body {
+    text-wrap-style: pretty;
+}
+
+textarea,
+[contenteditable] {
+    text-wrap-style: auto;
+}
+
 /* -- Icons ----------------------------------------------------------------------
    A Material icon is its name ("settings"), drawn as a glyph by the font, so
    selecting one highlights it and copying it pastes the name. None can be,
@@ -1005,9 +1017,11 @@ a:hover {
     pointer-events: none;
 }
 
+/* The icon and the close button are centred on the message, however many lines
+   it's on. */
 .toast-note {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 0.6rem;
     padding: 0.7rem 1rem;
     border-left: 4px solid;
@@ -1035,7 +1049,6 @@ a:hover {
 .toast-success { background-color: #198754; border-color: #146c43; color: #fff; }
 .toast-danger  { background-color: #dc3545; border-color: #b02a37; color: #fff; }
 
-/* The glyph sits on the body's first line. */
 .toast-note .toast-icon {
     flex-shrink: 0;
     font-size: 18px;
@@ -1047,9 +1060,15 @@ a:hover {
     line-height: 1.3125rem;
 }
 
-/* With its list open, the list is the last thing in it, not a line of text. */
-.toast-body:has(> .toast-detail:not([hidden])) {
-    padding-bottom: 0;
+/* With a list, the message keeps its row, and the list goes under it. */
+.toast-note:has(> .toast-detail) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 0;
+}
+
+.toast-note > .toast-detail {
+    grid-area: 2 / 2;
 }
 
 .toast-close {
@@ -1117,6 +1136,7 @@ a:hover {
     border-radius: 4px;
     background-color: rgb(0 0 0 / 0.08);
     font-size: 0.8rem;
+    line-height: 1.3125rem;
     list-style: none;
 }
 

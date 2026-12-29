@@ -640,7 +640,7 @@
      * and the one thing in it that can be selected and copied) and a note.
      * The list is left out of the host's live region: the button says it's
      * open, and a screen reader reads it when it's reached.
-     * @param {HTMLElement} body - The toast's message, which the button and the list go in.
+     * @param {HTMLElement} body - The toast's message, which the button goes in; the list goes after it.
      * @param {{ label: string, items: () => (string | { name: string, note?: string })[] }} action
      */
     function toastAction(body, { label, items }) {
@@ -657,7 +657,8 @@
                         : el("li", {}, [el("span", { className: "toast-detail-name", text: String(row.name) }), row.note ? ` — ${row.note}` : null])
                 )));
                 if (rows.length > TOAST_DETAIL_LIMIT) list.append(el("li", { className: "toast-detail-more", text: `and ${rows.length - TOAST_DETAIL_LIMIT} more` }));
-                body.append(list);
+                // Beside the message, not in it, so the toast's icon is centred on the message alone.
+                body.after(list);
             }
             const open = list.hidden;
             list.hidden = !open;

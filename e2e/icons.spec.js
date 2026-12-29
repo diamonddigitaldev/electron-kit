@@ -172,12 +172,44 @@ test("an icon-only button is square, as tall as the buttons beside it, with its 
     expect(await busy.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
 });
 
+test("a toast's icon and close button are centred on a message of any number of lines, and stay on it with its list open", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    // Words of capitals only, so the middle of what's drawn is the middle of the lines.
+    for (const [lines, words] of [[1, 1], [2, 3], [3, 5]]) {
+        for (const list of [false, true]) {
+            const toast = await main.evaluateHandle(([words, list]) => {
+                const shown = window.kit.ui.toast(Array(words).fill("HHHHHHHH").join(" "), { timeout: 0, ...(list && { action: { label: "HH", items: () => ["a.txt", "b.txt", "c.txt"] } }) });
+                shown.element.style.width = "320px";
+                for (const glyph of shown.element.querySelectorAll(".material-icons-round")) glyph.textContent = "circle";
+                const action = shown.element.querySelector(".toast-action");
+                action?.click();
+                // Pressed, it says "Hide", whose d is taller than a capital. Its underline would move the middle too.
+                if (action) action.textContent = "HH";
+                action?.style.setProperty("text-decoration", "none");
+                return shown;
+            }, [words, list]);
+            const name = `${lines} lines${list ? ", its list open" : ""}`;
+            const body = main.locator(".toast-body");
+            expect(await body.evaluate((element) => Math.round(element.clientHeight / parseFloat(getComputedStyle(element).lineHeight))), name).toBe(lines);
+            const middle = await drawnMiddle(main, body);
+            for (const part of [".toast-icon", ".toast-close .material-icons-round"]) {
+                expect(Math.abs(await drawnMiddle(main, main.locator(part)) - middle), `${name}: ${part}`).toBeLessThanOrEqual(LEVEL);
+            }
+            await toast.evaluate((shown) => shown.element.remove());
+        }
+    }
+});
+
 test("a toast's list ends where the toast's padding starts, as it did before its text was levelled", async ({ demo }) => {
     const main = await demo.mainWindow();
     await main.evaluate(() => {
         window.kit.ui.toast("Added 3 files, skipped 1.", { action: { label: "Show Them", items: () => ["a.txt"] } });
     });
     await main.getByRole("button", { name: "Show Them" }).click();
-    const gap = await main.evaluate(() => document.querySelector(".toast-body").getBoundingClientRect().bottom - document.querySelector(".toast-detail").getBoundingClientRect().bottom);
+    const gap = await main.evaluate(() => {
+        const note = document.querySelector(".toast-note");
+        return note.getBoundingClientRect().bottom - parseFloat(getComputedStyle(note).paddingBottom) - document.querySelector(".toast-detail").getBoundingClientRect().bottom;
+    });
     expect(Math.abs(gap)).toBeLessThan(0.5);
 });
