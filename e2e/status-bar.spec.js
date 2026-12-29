@@ -265,6 +265,34 @@ test("Escape, Close and Tab past the last control close the panel, the focus bac
     }
 });
 
+test("a closed settings card last in the panel: Tab past its chevron leaves the panel, as its fields can't be reached", async ({ demo }) => {
+    const main = await withBar(demo);
+    const item = main.locator("#kit-statusbar-checks");
+    const panel = main.getByRole("dialog", { name: "Check Details" });
+    await main.evaluate(() => {
+        const field = document.createElement("input");
+        field.setAttribute("aria-label", "Port");
+        window.madeCard = window.kit.ui.settingsCard({ icon: "dns", title: "Home Server", body: field });
+        window.demoShell.statusBar.item("checks").panel.append(window.madeCard.element);
+    });
+    const chevron = panel.getByRole("button", { name: "Home Server" });
+    await item.click();
+    await chevron.focus();
+    await main.keyboard.press("Tab");
+    await expect(panel).toBeHidden();
+    await expect(item).toBeFocused();
+
+    // Open, the field is the last.
+    await item.click();
+    await main.evaluate(() => window.madeCard.open());
+    await chevron.focus();
+    await main.keyboard.press("Tab");
+    await expect(panel.getByLabel("Port")).toBeFocused();
+    await main.keyboard.press("Tab");
+    await expect(panel).toBeHidden();
+    await expect(item).toBeFocused();
+});
+
 test("a click outside closes the panel and leaves the focus where it put it; a click inside doesn't close it", async ({ demo }) => {
     const main = await withBar(demo);
     const item = main.locator("#kit-statusbar-checks");

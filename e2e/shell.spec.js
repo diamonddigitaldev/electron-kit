@@ -407,7 +407,7 @@ test("a help line wraps at a reading measure in a wide window: the app's own tab
     for (const name of ["General", "Update"]) {
         await main.getByRole("tab", { name, exact: name !== "Update" }).click();
         const pane = main.getByRole("tabpanel", { name: name === "Update" ? /^Update/ : name });
-        const lines = await pane.evaluate((el) => [...el.querySelectorAll(".form-text")].filter((help) => help.checkVisibility()).map((help) => {
+        const lines = await pane.evaluate((el) => [...el.querySelectorAll(".form-text")].filter((help) => help.checkVisibility({ visibilityProperty: true })).map((help) => {
             help.textContent = "A long help line that goes on and on, ".repeat(8).trim();
             // 75 characters of the line's own font: the measure it's held to.
             const probe = document.createElement("span");

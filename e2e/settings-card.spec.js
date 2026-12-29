@@ -226,6 +226,34 @@ test("closed, it leaves no gap and nothing in it can be focused, from the moment
     expect(focus).toEqual({ closed: false, open: true, closing: false });
 });
 
+test("a field focused as the card opens is scrolled to once it's open, in a pane that scrolls", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+        await main.emulateMedia({ reducedMotion });
+        await main.evaluate(() => {
+            document.getElementById("test-pane")?.remove();
+            const pane = Object.assign(document.createElement("div"), { id: "test-pane" });
+            pane.style.cssText = "height: 120px; overflow-y: auto";
+            const above = document.createElement("div");
+            above.style.height = "300px";
+            const tall = document.createElement("div");
+            tall.style.height = "80px";
+            const field = document.createElement("input");
+            const card = window.kit.ui.settingsCard({ icon: "dns", title: "Last Server", body: [tall, field] });
+            pane.append(above, card.element);
+            document.getElementById("overview-view").prepend(pane);
+            pane.scrollTop = pane.scrollHeight;
+            card.open();
+            field.focus();
+        });
+        await expect.poll(() => main.evaluate(() => {
+            const pane = document.getElementById("test-pane").getBoundingClientRect();
+            const field = document.activeElement.getBoundingClientRect();
+            return document.activeElement.tagName === "INPUT" && field.height > 0 && field.top >= pane.top && field.bottom <= pane.bottom + 0.5;
+        }), reducedMotion).toBe(true);
+    }
+});
+
 test("a long title is cut off, and the badge and the chevron stay in the card", async ({ demo }) => {
     const main = await demo.mainWindow();
     await buildCard(main, { title: "A server with a very long name ".repeat(8).trim() });

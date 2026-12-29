@@ -1281,7 +1281,9 @@
                 }
                 if (event.key !== "Tab") return;
                 // Tab past its last control, or Shift+Tab before its first, leaves it, closed, for its item.
-                const controls = [...dialog.querySelectorAll(FOCUSABLE)].filter((node) => !node.disabled && node.checkVisibility());
+                // A closed settings card's fields aren't among them: hidden, or inert while it slides shut.
+                const controls = [...dialog.querySelectorAll(FOCUSABLE)]
+                    .filter((node) => !node.disabled && !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true }));
                 const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
                 if (controls.length === 0 || event.target === edge || (event.shiftKey && event.target === dialog)) {
                     event.preventDefault();
@@ -2470,6 +2472,11 @@
             toggle.setAttribute("aria-expanded", String(opened));
             toggle.title = opened ? "Hide Settings" : "Show Settings";
         }
+        // A field focused as the card opens is brought into view once there's room to scroll to it.
+        slide.addEventListener("transitionend", ({ target, propertyName }) => {
+            if (target !== slide || propertyName !== "grid-template-rows" || !opened) return;
+            if (body.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: "nearest" });
+        });
 
         /** What's selected, to tell a click that ends a selection from one with an old selection about. */
         const selected = () => {
