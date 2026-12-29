@@ -401,7 +401,8 @@ test("kit.keys: isTyping() knows a text field from a checkbox or a select, and o
     await main.keyboard.press("Delete");
     await main.keyboard.press("Escape");
     await expect(main.getByRole("alertdialog")).toBeHidden();
-    expect(await main.evaluate(() => window.answer)).toBe(false);
+    // Its answer comes with its close event, about a frame after it has gone.
+    await expect.poll(() => main.evaluate(() => window.answer)).toBe(false);
     expect(await heard()).toEqual(["Delete", "Escape", "Escape"]);
     // Stopped: nothing.
     await main.evaluate(() => window.stopKeys());

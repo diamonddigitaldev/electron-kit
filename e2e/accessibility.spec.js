@@ -115,6 +115,7 @@ test("axe finds nothing with a form open (kit.ui.dialog()), its help lines plain
             await demo.useTheme(main, theme);
             for (const wrong of [false, true]) {
                 await opener.click();
+                await expect(dialog).toBeVisible();
                 // Too long a lifetime: its help line in the danger shade, Apply disabled.
                 if (wrong) await dialog.getByRole("spinbutton", { name: "File lifetime" }).fill("99");
                 await main.mouse.move(0, 0);

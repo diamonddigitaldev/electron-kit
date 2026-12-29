@@ -145,7 +145,8 @@ test("a form's anatomy: a modal named by its title, the glyph, the app's own row
 test("the focus starts on the first field it can take, Tab stays inside, and the focus goes back on close", async ({ demo }) => {
     const main = await demo.mainWindow();
     const opener = main.getByRole("button", { name: "Open Isolated Window" });
-    const dialog = main.locator("dialog[open]");
+    // Open or not: a form leaves the page once it has closed, about a frame after it isn't open, and only then does the next open.
+    const dialog = main.locator("dialog.kit-form-dialog");
 
     // A line of text, a hidden row and a disabled field are passed over.
     await opener.focus();

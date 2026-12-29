@@ -534,6 +534,9 @@
     /** Since when each toast has shown. */
     const toastSince = new WeakMap();
 
+    /** Each toast's own timer, to start as it shows. */
+    const toastTimers = new WeakMap();
+
     /**
      * The toasts waiting to show, while a dialog opens or closes over the page
      * (null when none does). Nothing there can be read out for that moment, and
@@ -550,6 +553,7 @@
         }
         toastHost().append(note);
         toastSince.set(note, performance.now());
+        toastTimers.get(note)?.();
     }
 
     /** Hold the toasts: one already read out stays, and isn't read again if it moves; one that can't have been waits. */
@@ -692,7 +696,6 @@
             body,
             close,
         ]);
-        showToast(note);
 
         let timer = null;
         let closed = false;
@@ -709,7 +712,17 @@
             setTimeout(gone, 1000);
         }
         close.addEventListener("click", dismiss);
-        if (stay > 0) timer = setTimeout(dismiss, stay);
+        // Its time runs while it shows, not while it waits for a dialog to open or close, and from
+        // the start again if it's put back: a window that's minimised can hold it for as long as it is.
+        if (stay > 0) {
+            toastTimers.set(note, () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    if (!toastsWaiting?.includes(note)) dismiss();
+                }, stay);
+            });
+        }
+        showToast(note);
         return { element: note, close: dismiss };
     }
 

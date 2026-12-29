@@ -65,7 +65,7 @@ until it's dismissed, unless it's given a `timeout`.
 Toasts show over an open prompt or form dialog too, in the same place, and can be pressed and read out there. The kit
 moves the host into the dialog once it has opened, and back as it starts to close. A toast that's already showing
 stays as it is, and isn't read out twice. One that comes while a dialog is opening or closing, or just before, shows once
-that's done.
+that's done, and its time starts then.
 
 ## Prompts
 
