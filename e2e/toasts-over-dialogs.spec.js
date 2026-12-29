@@ -153,12 +153,24 @@ test("a toast that comes while a dialog fades out is read out once it's in reach
     expect(await main.evaluate(() => window.reads.filter(([text]) => text === "Saved.").length)).toBe(1);
     // In the order they came. One dismissed before it could show never does.
     await main.evaluate(() => {
+        window.kit.ui.toast("Dismissed as it closed.").close();
         document.querySelector("dialog[open] .btn-close").click();
         window.kit.ui.toast("Never.").close();
         window.kit.ui.toast("Last.", { timeout: 0 });
     });
     await expect(main.locator("dialog[open]")).toHaveCount(0);
     await expect(main.locator(".toast-body")).toHaveText(["Saved.", "Sent.", "Last."]);
+});
+
+test("a form the app takes out of the page as it opens doesn't hold the toasts back for good", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(async () => {
+        const form = window.kit.ui.dialog({ title: "A Form", icon: "tune", body: document.createElement("p"), actions: [{ label: "Done", value: true }] });
+        while (!form.element.isConnected) await new Promise(requestAnimationFrame);
+        window.kit.ui.toast("Saved.", { timeout: 0 });
+        form.element.remove();
+    });
+    await expect(main.locator(".toast-body")).toHaveText(["Saved."]);
 });
 
 test("a drag from a toast to the backdrop doesn't answer a prompt; a click there does", async ({ demo }) => {

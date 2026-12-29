@@ -561,7 +561,8 @@
                 note.setAttribute("aria-live", "off");
             } else {
                 note.remove();
-                late.push(note);
+                // One dismissed already is done with.
+                if (!note.classList.contains("leaving")) late.push(note);
             }
         }
         toastsWaiting.unshift(...late);
@@ -596,9 +597,12 @@
         const opened = Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished));
         // In case the animation doesn't end (a hidden page).
         Promise.race([opened, new Promise((resolve) => setTimeout(resolve, 1000))]).then(() => {
-            if (left || !dialog.isConnected || !host.isConnected) return;
-            over = true;
-            dialog.moveBefore(host, null);
+            if (left) return;
+            // A dialog the app took out of the page as it opened leaves the toasts where they are.
+            if (dialog.isConnected && host.isConnected) {
+                over = true;
+                dialog.moveBefore(host, null);
+            }
             releaseToasts();
         });
         const leave = () => {
