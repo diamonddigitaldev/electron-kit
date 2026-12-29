@@ -326,8 +326,8 @@ card.update({
   and the card's buttons. Each line is one line, cut off with an ellipsis, its whole text the title. A
   `form-select` as the route's control is fitted to the card: a long option is cut off short of its arrow, and the
   label (or "MP4 →") sits on the line of its text.
-- **Several controls in the route:** give `control` a list, such as a select and a menu button (below). The first
-  takes the room, and the others are as tall as it is. A wrapper of the app's own works too. While the card is
+- **Several controls in the route:** give `control` a list, such as a select and a menu button (below). The first,
+  and any select or text field, share the room. All are as tall as each other. A wrapper of the app's own works too. While the card is
   `locked`, every field and button in them is disabled. One the app disabled itself is still disabled after.
 - **`update()` takes the whole state each time**: what's left out is drawn empty or hidden (no `meta` hides the
   meta line, no `status` the status line, no `percent` the bar, no `actions` the buttons; `locked` and `paused`

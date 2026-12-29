@@ -1434,7 +1434,9 @@ textarea,
     flex: 0 0 auto;
 }
 
-.kit-card-controls > :first-child:not(.kit-menu-button) {
+.kit-card-controls > :first-child:not(.kit-menu-button),
+.kit-card-controls > .form-select,
+.kit-card-controls > .form-control {
     flex: 1 1 0;
     min-width: 0;
 }

@@ -2730,9 +2730,9 @@
                 if (!element.contains(event.target)) close();
             }, { capture: true, signal });
             document.addEventListener("scroll", (event) => {
-                // A scroll from just before it opened is only heard now, and hasn't moved the button since.
+                // Only what the button is in. A scroll from just before it opened is only heard now, and hasn't moved it since.
                 const { top, left } = button.getBoundingClientRect();
-                if (!menu.contains(event.target) && (top !== placedAt.top || left !== placedAt.left)) close({ focusBack: true });
+                if (event.target.contains(button) && (top !== placedAt.top || left !== placedAt.left)) close({ focusBack: true });
             }, { capture: true, signal });
             addEventListener("blur", () => close({ focusBack: true }), { signal });
             requestAnimationFrame(follow);
@@ -2761,7 +2761,14 @@
             if (listening) close({ focusBack: true });
             else open();
         });
+        /** While it's open the menu has the keyboard: a list's own keys (Escape, Delete, Ctrl+A) aren't for the list. Tab leaves it. */
+        function keepKey(event) {
+            if (event.key !== "Tab") event.stopPropagation();
+            // It would select the whole page.
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") event.preventDefault();
+        }
         button.addEventListener("keydown", (event) => {
+            if (listening) keepKey(event);
             // Enter held down as it chose: it doesn't open the menu again.
             if (event.key === "Enter" && event.repeat) event.preventDefault();
             if (event.key === "ArrowDown") {
@@ -2770,16 +2777,12 @@
                 else open();
             } else if (listening && (event.key === "Escape" || event.key === "Tab")) {
                 // Still open with the focus here: a press on the button, let go of somewhere else.
-                if (event.key === "Escape") {
-                    event.preventDefault();
-                    event.stopPropagation();
-                }
+                if (event.key === "Escape") event.preventDefault();
                 close();
             }
         });
         menu.addEventListener("keydown", (event) => {
-            // The menu has the keyboard: a list's own keys (Escape, Delete, Ctrl+A) aren't for the list now. Tab leaves it.
-            if (event.key !== "Tab") event.stopPropagation();
+            keepKey(event);
             const last = items.length - 1;
             const at = items.findIndex(({ item }) => item === document.activeElement);
             const to = {
@@ -2797,8 +2800,8 @@
             } else if (event.key === "Tab") {
                 // On from the button, as if the menu had never been there.
                 close({ focusBack: true });
-            } else if ((event.key === "Enter" && event.repeat) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a")) {
-                // Enter held down as it opened; and Ctrl+A would select the whole page.
+            } else if (event.key === "Enter" && event.repeat) {
+                // Held down as it opened.
                 event.preventDefault();
             }
         });

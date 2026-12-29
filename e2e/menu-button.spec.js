@@ -234,9 +234,9 @@ test("with the menu open and the focus on its button, Escape closes just the men
     await main.keyboard.press("ArrowDown");
     await expect(choice(main, "Public")).toBeFocused();
     await press();
-    await main.keyboard.press("Escape");
+    for (const key of ["Delete", "Control+a", "Escape"]) await main.keyboard.press(key);
     await expect(menuOf(main)).toHaveCount(0);
-    expect((await heard(main)).keys).not.toContain("Escape");
+    expect((await heard(main)).keys).toEqual([]);
 });
 
 test("last in the bottom bar's panel, Tab from the open menu closes both and goes to the bar's item", async ({ demo }) => {
@@ -302,6 +302,8 @@ test("the button again, a click elsewhere, a scroll, a prompt, another view, and
     await main.evaluate(() => new Promise((done) => {
         document.getElementById("other").addEventListener("scroll", () => requestAnimationFrame(done));
         document.getElementById("other").scrollTop = 50;
+        // Moved at the same time, by something growing above it, not by the scroll.
+        window.made.element.before(Object.assign(document.createElement("div"), { style: "height: 5px" }));
     }));
     await expect(menuOf(main)).toBeVisible();
     await main.evaluate(() => { document.getElementById("scroller").scrollTop = 40; });
@@ -386,8 +388,22 @@ test("a list of one keeps what the app disabled, too; a plain button after a sel
         }
         const [wide, button] = [field(), Object.assign(document.createElement("button"), { className: "btn btn-sm btn-secondary", textContent: "Test" })];
         show([wide, button]);
-        return { states, wide: wide.offsetWidth, button: button.offsetWidth };
+        // Two fields share the room, and one after a menu button takes what's left.
+        const pair = [field(), field()];
+        show(pair);
+        const after = field();
+        const fits = show([window.kit.ui.menuButton({ label: "Access", choices: [{ value: "a", icon: "lock", name: "A" }], value: "a" }).element, after]);
+        const route = fits.element.querySelector(".kit-card-route");
+        return {
+            states, wide: wide.offsetWidth, button: button.offsetWidth,
+            pair: pair.map((one) => one.offsetWidth), after: after.offsetWidth,
+            over: after.getBoundingClientRect().right - route.getBoundingClientRect().right,
+        };
     });
+    expect(Math.abs(seen.pair[0] - seen.pair[1])).toBeLessThanOrEqual(1);
+    expect(seen.pair[0]).toBeGreaterThan(100);
+    expect(seen.after).toBeGreaterThan(180);
+    expect(seen.over).toBeLessThan(0.5);
     expect(seen.states).toEqual([true, true, true]);
     expect(seen.button).toBeLessThan(60);
     expect(seen.wide).toBeGreaterThan(180);
