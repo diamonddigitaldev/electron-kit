@@ -280,8 +280,10 @@ test("every focus ring the kit draws is a solid ring in the accent's text shade,
     assert.equal(rule(".btn-close")["--bs-btn-close-focus-shadow"], "none");
     assert.equal(rule(".form-control:focus, .form-select:focus")["box-shadow"], "none");
     // Nothing that can take focus goes without a ring, but a bar item's panel itself: it takes the focus as it opens,
-    // so a screen reader reads its name, and Tab goes on to its controls, which have theirs.
-    assert.deepEqual(KIT_RULES.filter((r) => r.declarations.outline === "none" || r.declarations.outline === "0").map((r) => r.selector), [".kit-statusbar-panel:focus"]);
+    // so a screen reader reads its name, and Tab goes on to its controls, which have theirs; and a settings card's
+    // chevron, whose ring is round the header bar it presses.
+    assert.deepEqual(KIT_RULES.filter((r) => r.declarations.outline === "none" || r.declarations.outline === "0").map((r) => r.selector), [".kit-statusbar-panel:focus", ".kit-settings-card-toggle:focus-visible"]);
+    assert.equal(rule(".kit-settings-card-head:has(> .kit-settings-card-toggle:focus-visible)").outline, ring);
 });
 
 test("every range's knob is the accent's fill, its hover shade while pressed, with no glow; Bootstrap's grey when disabled", () => {

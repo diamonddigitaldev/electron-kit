@@ -1,6 +1,6 @@
 # Page Components
 
-The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
+The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the settings card, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
 
 [All the docs](README.md)
 
@@ -9,6 +9,23 @@ The page library's parts: icons, toasts, prompts, form dialogs, the parts of a s
 A Material icon (`<span class="material-icons-round" aria-hidden="true">settings</span>`) can't be selected or
 copied, in the kit's parts or an app's own HTML, while the text around it still can. `kit.css` does it for the
 class, so an app needs no CSS of its own.
+
+An icon beside text is level with the middle of its capitals. In a plain line box it isn't: most fonts leave more
+room above the capitals than below the baseline, so a centred icon looks up to 1.25px too high. The kit's own parts,
+and Bootstrap's checkbox and switch labels, do this already. For the app's own:
+
+- **A button's label goes in a `<span>`** after its icon. Text on its own can't be styled, so it stays as it was.
+- **Any other text beside an icon** takes the class `kit-beside-icon`, in a row that centres its items.
+
+```html
+<button type="button" class="btn btn-sm btn-secondary d-inline-flex align-items-center gap-1">
+    <span class="material-icons-round" aria-hidden="true">add</span><span>Add Files</span>
+</button>
+```
+
+> [!WARNING]
+> Never put `kit-beside-icon` on the icon. It moves the glyph and leaves its box where it was, so a check that
+> measures boxes misses it.
 
 ## Toasts
 
@@ -476,6 +493,36 @@ keepLog.input.disabled = true;           // the switch itself, for anything else
   downloaded automatically. You'll be notified when one is available."
 - **`onChange(checked)`** is called when a person flips it (on `change`). `set(checked)` flips it, and its help,
   without calling it. `checked` is `false` if not given.
+- A mistake in the options throws before anything is drawn.
+
+## The Settings Card
+
+`kit.ui.settingsCard(options)` is one thing's settings, such as a server's, in a card opened and closed by its
+header bar.
+
+```js
+const card = kit.ui.settingsCard({
+    icon: "dns",
+    title: server.name,
+    badge: "Default",                    // a pill after the title; left out or "" for none
+    summary: [address, status.element],  // under the header, always there
+    body: [lifetime, fallback.element],  // the settings, there while it's open
+    footer: [test, setDefault],          // its buttons, always there
+    onToggle: (open) => remember(server.id, open),
+});
+$("servers-pane").append(card.element);
+card.set({ title: "Home Server", badge: "" });   // only what's given changes
+card.open();                             // or close(); card.opened says which. Neither calls onToggle
+```
+
+- **The header bar** is the icon, the title, the badge, the app's own `controls`, then the chevron. A click anywhere on
+  it opens or closes the card. A button or link in `controls` does its own thing instead.
+- **The title can be copied.** A click that ends a selection of it leaves the card as it was.
+- **By keyboard,** the header is one stop, the chevron's button, with its ring round the whole bar; Enter and Space
+  press it. A screen reader hears a button named by the title, expanded or collapsed.
+- **`icon`, `title` and `body` are needed.** `controls`, `summary`, `body` and `footer` each take an element or a list
+  of them. `open: true` starts it open.
+- **`onToggle(open)`** is called when a person opens or closes it.
 - A mistake in the options throws before anything is drawn.
 
 ## The Stepped Slider

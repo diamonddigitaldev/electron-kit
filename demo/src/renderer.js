@@ -43,7 +43,71 @@ function renderGeneral(pane) {
         },
         onChange: async (checked) => applySettings(await window.kitAPI.setSettings({ showAccentSample: checked })),
     });
-    pane.replaceChildren(accentSwitch.element);
+    pane.replaceChildren(accentSwitch.element, ...serverCards());
+}
+
+/** A field under its label, for a server's settings. */
+function serverField(label, id, value) {
+    const wrap = document.createElement("div");
+    const name = Object.assign(document.createElement("label"), { className: "form-label small mb-1", htmlFor: id, textContent: label });
+    const input = Object.assign(document.createElement("input"), { className: "form-control form-control-sm", type: "number", min: "1", id, value });
+    wrap.append(name, input);
+    return wrap;
+}
+
+/**
+ * Two servers, each in a kit.ui.settingsCard(), as Dropgate lists its own: its
+ * address and status always there, its settings opened by the header bar, and
+ * its buttons under them. Set as Default moves the badge.
+ */
+function serverCards() {
+    const servers = [
+        { id: "home", name: "Home Server", address: "https://files.example.org", icon: "dns", state: { text: "Online · Version 4.1.0", tone: "success" } },
+        { id: "backup", name: "Backup Server", address: "http://192.168.1.20:52443", icon: "lan", state: { text: "Not Checked Yet", tone: "muted" } },
+    ];
+    const button = (label, onClick) => {
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-sm btn-outline-secondary", textContent: label });
+        b.addEventListener("click", () => onClick(b));
+        return b;
+    };
+    const cards = servers.map(({ id, name, address, icon, state }) => {
+        const line = window.kit.ui.statusLine(state);
+        const fallback = window.kit.ui.switchField({
+            id: `${id}-fallback`,
+            label: "Allow Fallback",
+            help: {
+                on: "If this server can't take a new upload, the next one is tried.",
+                off: "New uploads go to this server only.",
+            },
+        });
+        const test = button("Test", async (b) => {
+            const restore = window.kit.ui.busy(b, "Testing…");
+            line.set({ text: "Checking…", tone: "running" });
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            line.set({ text: "Online · Version 4.1.0", tone: "success" });
+            restore();
+        });
+        const setDefault = button("Set as Default", () => makeDefault(id));
+        const card = window.kit.ui.settingsCard({
+            icon,
+            title: name,
+            summary: [Object.assign(document.createElement("div"), { className: "demo-address", textContent: address }), line.element],
+            body: [serverField("Max downloads", `${id}-downloads`, "10"), fallback.element],
+            footer: [test, setDefault],
+        });
+        return { id, card, setDefault };
+    });
+    function makeDefault(id) {
+        for (const server of cards) {
+            server.card.set({ badge: server.id === id ? "Default" : "" });
+            server.setDefault.hidden = server.id === id;
+        }
+    }
+    makeDefault("home");
+    const list = document.createElement("div");
+    list.className = "demo-servers";
+    list.append(...cards.map(({ card }) => card.element));
+    return [list];
 }
 
 /** Put the demo's settings in place. */

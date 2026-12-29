@@ -40,12 +40,13 @@ package that's already on npm.
 ## Visual Tests
 
 `e2e/visual.spec.js` compares the demo's window with committed images, in
-`e2e/visual.spec.js-snapshots/`, using Playwright's `toHaveScreenshot()`. It takes 88 images:
+`e2e/visual.spec.js-snapshots/`, using Playwright's `toHaveScreenshot()`. It takes 90 images:
 
 | State | Accents | Themes |
 |---|---|---|
 | Settings > Update with an update waiting (and the dot), downloading, ready to install, restarting (`Restart Now` busy), checking (`Check for Updates` busy), and after a failed check | the demo's | light and dark |
 | Settings on its General, Update and Credits tabs | the demo's | light and dark |
+| Settings > General with a settings card open, its header focused by keyboard | the demo's | light and dark |
 | Controls at rest (the box ticked, the switch off, the stepped slider at 3) | the demo's | light and dark |
 | Controls toggled by keyboard (the box unticked, the switch on, the slider moved to 5 and focused) | the demo's and each app's | light and dark |
 | The rail expanded, Overview active and Controls focused by keyboard | the demo's and each app's | light and dark |

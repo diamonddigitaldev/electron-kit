@@ -1,0 +1,210 @@
+"use strict";
+
+// kit.ui.settingsCard(), in real Electron: each test builds a card on the
+// demo's Overview, so what onToggle hears can be watched. The demo's own, two
+// servers, are on Settings > General.
+
+const { default: AxeBuilder } = require("@axe-core/playwright");
+const { test, expect } = require("./helpers/demo");
+const { focused, ringProblem } = require("./helpers/focus");
+
+/** A card, "Home Server", closed, on the Overview, as window.made; what onToggle hears goes on window.toggles. */
+function buildCard(page, options = {}) {
+    return page.evaluate((options) => {
+        const part = (tag, textContent) => Object.assign(document.createElement(tag), { textContent });
+        window.toggles = [];
+        window.pressed = 0;
+        const copy = part("button", "Copy");
+        copy.addEventListener("click", () => window.pressed++);
+        window.made = window.kit.ui.settingsCard({
+            icon: "dns",
+            title: "Home Server",
+            badge: "Default",
+            controls: copy,
+            summary: part("div", "The address"),
+            body: [part("div", "The settings")],
+            footer: part("button", "Test"),
+            onToggle: (open) => window.toggles.push(open),
+            ...options,
+        });
+        document.getElementById("overview-view").prepend(window.made.element);
+    }, options);
+}
+
+const toggles = (page) => page.evaluate(() => window.toggles);
+
+test("a click anywhere on the header bar opens and closes it, and the chevron turns; the summary and the buttons stay", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    await buildCard(main);
+    const card = main.getByRole("group", { name: "Home Server" });
+    const button = card.getByRole("button", { name: "Home Server" });
+    const head = card.locator(".kit-settings-card-head");
+    const settings = card.getByText("The settings");
+    const turned = () => card.locator(".kit-settings-card-toggle span").evaluate((el) => getComputedStyle(el).transform.startsWith("matrix(-1"));
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(settings).toBeHidden();
+    await expect(card.getByText("The address")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Test" })).toBeVisible();
+
+    const { width, height } = await head.boundingBox();
+    // The icon, the title, the empty middle, the bar's near edge, and the chevron.
+    const presses = [
+        () => card.locator(".kit-settings-card-icon").click(),
+        () => card.locator(".kit-settings-card-title").click(),
+        () => head.click({ position: { x: width / 2, y: height / 2 } }),
+        () => head.click({ position: { x: 2, y: height / 2 } }),
+        () => button.click(),
+    ];
+    let open = false;
+    for (const press of presses) {
+        await press();
+        open = !open;
+        await expect(button).toHaveAttribute("aria-expanded", String(open));
+        await expect(settings).toBeVisible({ visible: open });
+        await expect.poll(turned).toBe(open);
+        await expect(card.getByText("The address")).toBeVisible();
+    }
+    expect(await toggles(main)).toEqual([true, false, true, false, true]);
+    // The button points at the settings it opens.
+    expect(await button.evaluate((el) => document.getElementById(el.getAttribute("aria-controls")).textContent)).toBe("The settings");
+    // A click under the header isn't one on it.
+    await card.getByText("The address").click();
+    await expect(settings).toBeVisible();
+});
+
+test("a control in the header does its own thing; a click that ends a selection of the title leaves the card as it was", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main);
+    const card = main.getByRole("group", { name: "Home Server" });
+    await card.getByRole("button", { name: "Copy" }).click();
+    expect(await main.evaluate(() => window.pressed)).toBe(1);
+    expect(await toggles(main)).toEqual([]);
+
+    const title = await card.locator(".kit-settings-card-title").boundingBox();
+    const y = title.y + title.height / 2;
+    await main.mouse.move(title.x + 2, y);
+    await main.mouse.down();
+    await main.mouse.move(title.x + title.width - 2, y, { steps: 5 });
+    await main.mouse.up();
+    expect(await main.evaluate(() => getSelection().toString())).toContain("ome Serve");
+    expect(await toggles(main)).toEqual([]);
+    // The next click opens it, whether or not the selection is still there.
+    await card.locator(".kit-settings-card-icon").click();
+    expect(await toggles(main)).toEqual([true]);
+});
+
+test("by keyboard it's one stop, with a ring round the bar; Enter and Space press it", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main, { controls: undefined });
+    const button = main.getByRole("button", { name: "Home Server" });
+    await main.getByRole("button", { name: "Open Isolated Window" }).focus();
+    await main.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    for (const theme of ["light", "dark"]) {
+        await demo.useTheme(main, theme);
+        const info = await focused(main);
+        expect(info.role).toBe("button");
+        expect(ringProblem(info)).toBeNull();
+    }
+    await main.keyboard.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await main.keyboard.press("Space");
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(await toggles(main)).toEqual([true, false]);
+    await expect(button).toBeFocused();
+});
+
+test("open(), close() and set() change it without onToggle; only what set() is given changes", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main, { open: true });
+    const card = main.locator("#overview-view .kit-settings-card");
+    await expect(card.getByText("The settings")).toBeVisible();
+    expect(await main.evaluate(() => {
+        const { made } = window;
+        const seen = [made.opened];
+        made.close();
+        seen.push(made.opened);
+        made.open();
+        seen.push(made.opened);
+        return seen;
+    })).toEqual([true, false, true]);
+    await main.evaluate(() => window.made.set({ title: "Backup Server" }));
+    await expect(main.getByRole("group", { name: "Backup Server" }).getByRole("button", { name: "Backup Server" })).toBeVisible();
+    await expect(card.locator(".kit-settings-card-badge")).toHaveText("Default");
+    await main.evaluate(() => window.made.set({ badge: "", icon: "lan" }));
+    await expect(card.locator(".kit-settings-card-badge")).toBeHidden();
+    await expect(card.locator(".kit-settings-card-icon")).toHaveText("lan");
+    await expect(card.locator(".kit-settings-card-title")).toHaveText("Backup Server");
+    expect(await toggles(main)).toEqual([]);
+});
+
+test("a long title is cut off, and the badge and the chevron stay in the card", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main, { title: "A server with a very long name ".repeat(8).trim() });
+    const fits = await main.evaluate(() => {
+        const card = window.made.element.getBoundingClientRect();
+        return [...window.made.element.querySelectorAll(".kit-settings-card-head > *")].every((part) => part.getBoundingClientRect().right <= card.right);
+    });
+    expect(fits).toBe(true);
+    await expect(main.locator("#overview-view .kit-settings-card-title")).toHaveCSS("text-overflow", "ellipsis");
+});
+
+test("the demo's servers: Set as Default moves the badge; axe finds nothing with one open, in both themes", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Settings", exact: true }).click();
+    const home = main.getByRole("group", { name: "Home Server" });
+    const backup = main.getByRole("group", { name: "Backup Server" });
+    await expect(home.getByText("Default", { exact: true })).toBeVisible();
+    await backup.getByRole("button", { name: "Set as Default" }).click();
+    await expect(backup.getByText("Default", { exact: true })).toBeVisible();
+    await expect(home.getByText("Default", { exact: true })).toBeHidden();
+    await expect(backup.getByRole("button", { name: "Backup Server" })).toHaveAttribute("aria-expanded", "false");
+    await backup.getByRole("button", { name: "Backup Server" }).click();
+    for (const theme of ["light", "dark"]) {
+        await demo.useTheme(main, theme);
+        const { violations } = await new AxeBuilder({ page: main }).setLegacyMode(true).analyze();
+        expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.target).join(", ")}`)).toEqual([]);
+    }
+});
+
+test("settingsCard() is checked: a mistake throws before anything shows", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const refused = await main.evaluate(() => {
+        const ok = { icon: "dns", title: "Home Server", body: document.createElement("div") };
+        const { settingsCard } = window.kit.ui;
+        return [
+            () => settingsCard(null),
+            () => settingsCard({ ...ok, name: "Home" }),
+            () => settingsCard({ ...ok, icon: undefined }),
+            () => settingsCard({ ...ok, title: "" }),
+            () => settingsCard({ ...ok, badge: 1 }),
+            () => settingsCard({ ...ok, body: undefined }),
+            () => settingsCard({ ...ok, footer: ["Test"] }),
+            () => settingsCard({ ...ok, open: "yes" }),
+            () => settingsCard({ ...ok, onToggle: true }),
+            () => settingsCard(ok).set({ open: true }),
+            () => settingsCard(ok).set({ title: "" }),
+        ].map((call) => {
+            try {
+                call();
+                return "made";
+            } catch (err) {
+                return err.message.replace("kit.ui.settingsCard(): ", "");
+            }
+        });
+    });
+    expect(refused).toEqual([
+        "options must be { icon, title, body, … }.",
+        'it has no option "name".',
+        "icon must be a Material Icons Round glyph.",
+        "title must be text.",
+        'badge must be text, or "" for none.',
+        "body must be the app's element, or a list of them.",
+        "footer must be the app's element, or a list of them.",
+        "open must be true or false.",
+        "onToggle must be a function, or left out.",
+        'set() has no option "open".',
+        "set(): title must be text.",
+    ]);
+});

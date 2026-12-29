@@ -58,4 +58,47 @@ function offCentre({ width, height, ink }) {
     return { x: (ink.left + ink.right) / 2 - width / 2, y: (ink.top + ink.bottom) / 2 - height / 2 };
 }
 
-module.exports = { inkBox, offCentre };
+/**
+ * The middle of what an element draws, in CSS pixels from the window's top:
+ * the rows that change when it's hidden. For a part with others round it.
+ * @param {import("@playwright/test").Page} page
+ * @param {import("@playwright/test").Locator} locator
+ */
+async function drawnMiddle(page, locator) {
+    const box = await locator.boundingBox();
+    // Kept inside the window: a screenshot leaves out what isn't.
+    const [right, bottom] = await page.evaluate(() => [innerWidth, innerHeight]);
+    const clip = { x: Math.max(0, Math.floor(box.x) - 4), y: Math.max(0, Math.floor(box.y) - 6) };
+    clip.width = Math.min(right, Math.ceil(box.x + box.width) + 4) - clip.x;
+    clip.height = Math.min(bottom, Math.ceil(box.y + box.height) + 6) - clip.y;
+    const shot = async () => (await page.screenshot({ clip, animations: "disabled", caret: "hide" })).toString("base64");
+    const shown = await shot();
+    await locator.evaluate((element) => element.style.setProperty("visibility", "hidden", "important"));
+    const hidden = await shot();
+    await locator.evaluate((element) => element.style.removeProperty("visibility"));
+    const rows = await page.evaluate(async (shots) => {
+        const [a, b] = await Promise.all(shots.map(async (png) => {
+            const image = new Image();
+            image.src = `data:image/png;base64,${png}`;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.naturalWidth;
+            canvas.height = image.naturalHeight;
+            const context = canvas.getContext("2d");
+            context.drawImage(image, 0, 0);
+            return context.getImageData(0, 0, canvas.width, canvas.height);
+        }));
+        // Each row's biggest change; an edge counts from half the biggest of all.
+        const change = Array.from({ length: a.height }, (_, y) => {
+            let most = 0;
+            for (let i = y * a.width * 4; i < (y + 1) * a.width * 4; i++) most = Math.max(most, Math.abs(a.data[i] - b.data[i]));
+            return most;
+        });
+        const half = Math.max(...change) / 2;
+        return half > 0 ? { top: change.findIndex((c) => c > half), bottom: change.findLastIndex((c) => c > half) + 1, height: a.height } : null;
+    }, [shown, hidden]);
+    if (!rows) throw new Error("Nothing was drawn there.");
+    return clip.y + ((rows.top + rows.bottom) / 2) * (clip.height / rows.height);
+}
+
+module.exports = { inkBox, offCentre, drawnMiddle };

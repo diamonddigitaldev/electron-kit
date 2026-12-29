@@ -50,8 +50,9 @@
 // (its name, lines, status dot, bar and buttons), kit.ui.cardGrid() lays a
 // list's cards out and selects them, kit.ui.bulkBar() acts on what's selected,
 // kit.ui.busy() shows a button doing what it says, kit.ui.switchField() is a
-// switch whose help line says what the state it's in does, and
-// kit.ui.stepSlider() is a choice of a few whole numbers, its knob snapping to
+// switch whose help line says what the state it's in does,
+// kit.ui.settingsCard() is one thing's settings, opened and closed by its
+// header bar, and kit.ui.stepSlider() is a choice of a few whole numbers, its knob snapping to
 // each. kit.keys.onKey() listens for a section's own shortcuts, never while
 // someone types or a modal is open; kit.format is the house's wording for
 // counts, sizes and times.
@@ -2392,6 +2393,131 @@
         return { element, input, set };
     }
 
+    // -- The settings card -----------------------------------------------------------
+
+    /** How many settings cards there are, so each body has an id of its own. */
+    let settingsCards = 0;
+
+    /**
+     * One thing's settings, a server's say, in a card opened and closed by its
+     * header bar: the glyph, the title, a badge ("Default"), the app's own
+     * controls, then the chevron. Under it the summary, always there, then the
+     * body, there while it's open, then the footer's buttons, always there.
+     *
+     * The chevron is the button: named by the title, with aria-expanded, and a
+     * ring round the whole header when it's focused by keyboard. A click
+     * anywhere on the header does the same, bar one on a control the app put
+     * there, or one that ends a selection of the title, which can be copied.
+     * @param {{
+     *   icon: string,
+     *   title: string,
+     *   badge?: string,
+     *   controls?: HTMLElement | HTMLElement[],
+     *   summary?: HTMLElement | HTMLElement[],
+     *   body: HTMLElement | HTMLElement[],
+     *   footer?: HTMLElement | HTMLElement[],
+     *   open?: boolean,
+     *   onToggle?: (open: boolean) => void,
+     * }} options
+     * @returns {{ element: HTMLElement, readonly opened: boolean, open(): void, close(): void, set(state: { icon?: string, title?: string, badge?: string }): void }}
+     */
+    function settingsCard(options = {}) {
+        const fail = (message) => {
+            throw new Error(`kit.ui.settingsCard(): ${message}`);
+        };
+        const text = (value) => typeof value === "string" && value !== "";
+        const known = (given, keys, where) => {
+            const extra = Object.keys(given).find((key) => !keys.includes(key));
+            if (extra !== undefined) fail(`${where} has no option "${extra}".`);
+        };
+        const checkHead = ({ icon: glyph, title, badge }, where = "") => {
+            if (glyph !== undefined && !text(glyph)) fail(`${where}icon must be a Material Icons Round glyph.`);
+            if (title !== undefined && !text(title)) fail(`${where}title must be text.`);
+            if (badge !== undefined && typeof badge !== "string") fail(`${where}badge must be text, or "" for none.`);
+        };
+        if (options === null || typeof options !== "object") fail("options must be { icon, title, body, … }.");
+        known(options, ["icon", "title", "badge", "controls", "summary", "body", "footer", "open", "onToggle"], "it");
+        const { icon: glyph = "", title = "", badge = "", open = false, onToggle } = options;
+        checkHead({ icon: glyph, title, badge });
+        const parts = {};
+        for (const key of ["controls", "summary", "body", "footer"]) {
+            parts[key] = options[key] === undefined ? [] : [options[key]].flat();
+            if (!parts[key].every((part) => part instanceof HTMLElement)) fail(`${key} must be the app's element, or a list of them.`);
+        }
+        if (parts.body.length === 0) fail("body must be the app's element, or a list of them.");
+        if (typeof open !== "boolean") fail("open must be true or false.");
+        if (onToggle !== undefined && typeof onToggle !== "function") fail("onToggle must be a function, or left out.");
+
+        const id = `kit-settings-card-${++settingsCards}`;
+        const glyphPart = icon(glyph, "kit-settings-card-icon");
+        const titlePart = el("span", { className: "kit-settings-card-title" });
+        const badgePart = el("span", { className: "kit-settings-card-badge" });
+        const toggle = el("button", { className: "kit-settings-card-toggle", attrs: { type: "button", "aria-controls": id } }, [icon("expand_more")]);
+        const head = el("div", { className: "kit-settings-card-head" }, [glyphPart, titlePart, badgePart, ...parts.controls, toggle]);
+        const slot = (name) => parts[name].length > 0 && el("div", { className: `kit-settings-card-${name}` }, parts[name]);
+        const body = slot("body");
+        body.id = id;
+        const element = el("div", { className: "kit-settings-card", attrs: { role: "group" } }, [head, slot("summary"), body, slot("footer")]);
+
+        let opened;
+        function show(value) {
+            opened = value;
+            element.classList.toggle("open", opened);
+            body.hidden = !opened;
+            toggle.setAttribute("aria-expanded", String(opened));
+            toggle.title = opened ? "Hide Settings" : "Show Settings";
+        }
+
+        /** What's selected, to tell a click that ends a selection from one with an old selection about. */
+        const selected = () => {
+            const { anchorNode, anchorOffset, focusNode, focusOffset, isCollapsed } = getSelection();
+            return { parts: [anchorNode, anchorOffset, focusNode, focusOffset], inHead: !isCollapsed && (head.contains(anchorNode) || head.contains(focusNode)) };
+        };
+        let before = null;
+        head.addEventListener("pointerdown", () => {
+            before = selected();
+        });
+        head.addEventListener("click", (event) => {
+            const control = event.target.closest(CARD_CONTROLS);
+            if (control !== toggle && control !== null && head.contains(control)) return;
+            if (control !== toggle && before) {
+                const now = selected();
+                if (now.inHead && now.parts.some((part, i) => part !== before.parts[i])) return;
+            }
+            show(!opened);
+            onToggle?.(opened);
+        });
+
+        function set(state) {
+            if (state === null || typeof state !== "object") fail("set() takes { icon, title, badge }.");
+            known(state, ["icon", "title", "badge"], "set()");
+            checkHead(state, "set(): ");
+            if (state.icon !== undefined) glyphPart.textContent = state.icon;
+            if (state.title !== undefined) {
+                titlePart.textContent = state.title;
+                titlePart.title = state.title;
+                element.setAttribute("aria-label", state.title);
+                toggle.setAttribute("aria-label", state.title);
+            }
+            if (state.badge !== undefined) {
+                badgePart.textContent = state.badge;
+                badgePart.hidden = state.badge === "";
+            }
+        }
+        set({ icon: glyph, title, badge });
+        show(open);
+
+        return {
+            element,
+            get opened() {
+                return opened;
+            },
+            open: () => show(true),
+            close: () => show(false),
+            set,
+        };
+    }
+
     // -- The stepped slider ----------------------------------------------------------
 
     /** The most values a stepped slider takes: a wider range is a number field. */
@@ -2658,7 +2784,7 @@
     }, true);
 
     window.kit = {
-        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, stepSlider },
+        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, settingsCard, stepSlider },
         format: { plural, countOf, groupDigits, formatBytes, formatEta, formatDuration, summarise },
         keys: { isTyping, onKey },
     };

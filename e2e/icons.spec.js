@@ -1,0 +1,132 @@
+"use strict";
+
+// Icons beside text, in real Electron: each is level with the middle of the
+// text's capitals, measured by where they're drawn, not by their boxes. A
+// glyph can move inside a box that stays put, so boxes alone miss it. The
+// icon is drawn as a circle and the text as an H while they're measured: each
+// has its middle where the font says, whatever the icon and the words are.
+
+const { test, expect } = require("./helpers/demo");
+const { drawnMiddle } = require("./helpers/pixels");
+
+/** The most an icon may be from level, in CSS pixels. */
+const LEVEL = 0.5;
+
+// Four device pixels to a CSS one, so a quarter of a pixel shows.
+test.use({ demoSwitches: ["--force-device-scale-factor=4", "--disable-lcd-text"] });
+
+/** How far an icon (or a dot, or a box) is below the middle of the capitals beside it. */
+async function below(page, icon, text) {
+    const swap = (locator, words) => locator.evaluate((element, words) => {
+        const was = element.textContent;
+        element.textContent = words;
+        return was;
+    }, words);
+    await icon.scrollIntoViewIfNeeded();
+    const glyph = await icon.evaluate((element) => element.matches(".material-icons-round"));
+    const wasIcon = glyph ? await swap(icon, "circle") : null;
+    const wasText = await swap(text, "H");
+    const offset = await drawnMiddle(page, icon) - await drawnMiddle(page, text);
+    if (glyph) await swap(icon, wasIcon);
+    await swap(text, wasText);
+    return offset;
+}
+
+/** Every place given that isn't level, as "name: offset". */
+async function uneven(page, places) {
+    const out = [];
+    for (const [name, icon, text] of places) {
+        const offset = await below(page, icon.first(), text.first());
+        if (Math.abs(offset) > LEVEL) out.push(`${name}: ${offset.toFixed(2)}`);
+    }
+    return out;
+}
+
+test("every icon, dot and box beside text in the kit's parts is level with its capitals, in both themes", async ({ demo }) => {
+    test.setTimeout(90_000);
+    const main = await demo.mainWindow();
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    const at = (selector) => main.locator(selector);
+    const go = (name) => main.getByRole("button", { name, exact: true }).click();
+    await main.evaluate(() => window.demoShell.statusBar.show(true));
+    for (const theme of ["light", "dark"]) {
+        await demo.useTheme(main, theme);
+        await go("Controls");
+        expect(await uneven(main, [
+            ["the rail", at(".nav-item .nav-icon"), at(".nav-item .nav-label")],
+            ["a button", at("#open-isolated .material-icons-round"), at("#open-isolated span:last-child")],
+            ["a checkbox", at("#sample-check"), at("label[for=sample-check]")],
+            ["a switch", at("#sample-switch"), at("label[for=sample-switch]")],
+            ["the bottom bar", at("#kit-statusbar-checks .kit-status-dot"), at("#kit-statusbar-checks .kit-status-text")],
+        ]), theme).toEqual([]);
+
+        await go("Queue");
+        expect(await uneven(main, [
+            ["a card's name", at(".kit-card-icon"), at(".kit-card-name")],
+            ["a card's box", at(".kit-card-select"), at(".kit-card-name")],
+            ["a card's arrow", at(".kit-card-arrow"), at(".kit-card-from")],
+            ["a status line", at(".kit-card-status:visible .kit-status-dot"), at(".kit-card-status:visible .kit-status-text")],
+            ["the bulk bar", at(".kit-bulk-select"), at(".kit-bulk-count")],
+        ]), theme).toEqual([]);
+
+        await go("Settings");
+        expect(await uneven(main, [
+            ["a settings card's title", at(".kit-settings-card-icon"), at(".kit-settings-card-title")],
+            ["a settings card's badge", at(".kit-settings-card-icon"), at(".kit-settings-card-badge")],
+            ["a settings card's chevron", at(".kit-settings-card-toggle .material-icons-round"), at(".kit-settings-card-title")],
+        ]), theme).toEqual([]);
+
+        const toast = await main.evaluateHandle(() => window.kit.ui.toast("Saved.", { timeout: 0 }));
+        expect(await uneven(main, [
+            ["a toast", at(".toast-icon"), at(".toast-body")],
+            ["a toast's close", at(".toast-close .material-icons-round"), at(".toast-body")],
+        ]), theme).toEqual([]);
+        await toast.evaluate((shown) => shown.close());
+
+        await main.evaluate(() => {
+            window.kit.ui.confirm({ title: "Remove This Upload?", body: "Its link stops working." });
+        });
+        expect(await uneven(main, [["a prompt's title", at("dialog[open] .kit-dialog-icon"), at("dialog[open] .kit-dialog-title span:last-child")]]), theme).toEqual([]);
+        await main.keyboard.press("Escape");
+        await expect(at("dialog[open]")).toHaveCount(0);
+    }
+});
+
+test("a busy button's spinner is level with its label, and kit-beside-icon levels an app's own text", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    await main.evaluate(() => {
+        const button = document.createElement("button");
+        button.className = "btn btn-sm btn-secondary";
+        button.textContent = "Test";
+        const row = document.createElement("div");
+        row.id = "own";
+        row.className = "d-flex align-items-center";
+        for (const [className, text] of [["material-icons-round", "info"], ["kit-beside-icon", "Ready"]]) row.append(Object.assign(document.createElement("span"), { className, textContent: text }));
+        document.getElementById("overview-view").prepend(button, row);
+        window.kit.ui.busy(button, "Testing…");
+        // The label's text, in an element so it can be measured.
+        const label = document.createElement("span");
+        label.id = "label";
+        button.lastChild.replaceWith(label);
+        label.textContent = "Testing…";
+    });
+    expect(await uneven(main, [
+        ["the spinner", main.locator(".kit-busy .spinner-border"), main.locator("#label")],
+        ["the app's own", main.locator("#own .material-icons-round"), main.locator("#own .kit-beside-icon")],
+    ])).toEqual([]);
+
+    // The check sees an icon out of place, its glyph moved while its box stays: as the rule would if it matched one.
+    await main.addStyleTag({ content: "#own .material-icons-round { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }" });
+    expect(await uneven(main, [["the app's own", main.locator("#own .material-icons-round"), main.locator("#own .kit-beside-icon")]])).toHaveLength(1);
+});
+
+test("a toast's list ends where the toast's padding starts, as it did before its text was levelled", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(() => {
+        window.kit.ui.toast("Added 3 files, skipped 1.", { action: { label: "Show Them", items: () => ["a.txt"] } });
+    });
+    await main.getByRole("button", { name: "Show Them" }).click();
+    const gap = await main.evaluate(() => document.querySelector(".toast-body").getBoundingClientRect().bottom - document.querySelector(".toast-detail").getBoundingClientRect().bottom);
+    expect(Math.abs(gap)).toBeLessThan(0.5);
+});
