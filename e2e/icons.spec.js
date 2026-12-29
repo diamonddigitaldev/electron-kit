@@ -142,15 +142,20 @@ test("an icon-only button is square, as tall as the buttons beside it, with its 
             usual: make("div", "d-flex align-items-center", ...pair("")),
             card: make("div", "kit-card d-flex flex-row align-items-center", ...pair("btn-sm")),
             settings: make("div", "kit-settings-card-footer", ...pair("btn-sm")),
-            group: make("div", "input-group input-group-sm", make("input", "form-control"), ...pair("")),
+            group: make("div", "input-group", make("input", "form-control"), ...pair("")),
+            "small-group": make("div", "input-group input-group-sm", make("input", "form-control"), ...pair("")),
+            "large-group": make("div", "input-group input-group-lg", make("input", "form-control"), ...pair("")),
         };
         for (const [id, row] of Object.entries(rows)) row.id = `row-${id}`;
         document.getElementById("overview-view").prepend(...Object.values(rows));
     });
-    for (const row of ["small", "usual", "card", "settings", "group"]) {
+    for (const row of ["small", "usual", "card", "settings", "group", "small-group", "large-group"]) {
         const button = main.locator(`#row-${row} .kit-icon-button`);
         const box = await button.boundingBox();
+        // The button beside it on its own: a group stretches its buttons to the tallest, so together they'd always match.
+        await button.evaluate((element) => { element.hidden = true; });
         const words = await main.locator(`#row-${row} .words`).boundingBox();
+        await button.evaluate((element) => { element.hidden = false; });
         expect(Math.abs(box.width - box.height), `${row} is square`).toBeLessThan(0.1);
         expect(Math.abs(box.height - words.height), `${row} is as tall as the button beside it`).toBeLessThan(0.1);
         // Down, by where it's drawn. Across, by its box, which a glyph fills evenly.

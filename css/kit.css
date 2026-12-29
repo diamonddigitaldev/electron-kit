@@ -1694,6 +1694,15 @@ a:hover {
     --kit-icon-button-padding: 0.1rem;
 }
 
+/* Bootstrap pads a sized group's buttons outright, not through its variable. */
+.input-group-sm > .kit-icon-button {
+    --kit-icon-button-padding: 0.25rem;
+}
+
+.input-group-lg > .kit-icon-button {
+    --kit-icon-button-padding: 0.5rem;
+}
+
 .kit-icon-button > .material-icons-round {
     font-size: 16px;
 }
