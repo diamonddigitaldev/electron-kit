@@ -110,6 +110,9 @@ test("a toast that comes as a dialog opens is read out once it's in reach, and s
         window.toasts.push(window.kit.ui.toast("Closing.", { timeout: 0 }));
         window.form.close(true);
     });
+    // Once it has closed, not once it isn't open: Chromium sends a dialog's close event about a frame after its open
+    // attribute goes, and the toasts show on that event.
+    await main.evaluate(() => window.form.closed);
     await expect(main.locator("dialog[open]")).toHaveCount(0);
     expect(await hostIn(main)).toBe("page");
     expect(await spoken(main, 0)).toEqual([null, "off", "polite"]);
@@ -160,6 +163,38 @@ test("a toast that comes while a dialog fades out is read out once it's in reach
     });
     await expect(main.locator("dialog[open]")).toHaveCount(0);
     await expect(main.locator(".toast-body")).toHaveText(["Saved.", "Sent.", "Last."]);
+});
+
+test("a toast that waits for a dialog to open or close has its whole time once it shows", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    // How long each toast was in the page.
+    await main.evaluate(() => {
+        const shown = new Map();
+        window.stayed = {};
+        new MutationObserver((records) => {
+            for (const { addedNodes, removedNodes } of records) {
+                for (const note of addedNodes) if (note.classList?.contains("toast-note")) shown.set(note, performance.now());
+                for (const note of removedNodes) {
+                    if (note.classList?.contains("toast-note")) window.stayed[note.querySelector(".toast-body").innerText] = performance.now() - shown.get(note);
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+    /** Hold the form open or closing for longer than the toast's time: as a minimised window does, for as long as it is. */
+    const slow = (kind) => main.addStyleTag({ content: `dialog.kit-dialog${kind === "closing" ? ".leaving" : ""} { ${kind === "closing" ? "transition-duration" : "animation-duration"}: 900ms !important; }` });
+    const opening = await slow("opening");
+    await openForm(main);
+    await main.evaluate(() => void window.kit.ui.toast("Opening.", { timeout: 400 }));
+    await expect.poll(() => main.evaluate(() => window.stayed["Opening."] ?? 0)).toBeGreaterThanOrEqual(390);
+    await opening.evaluate((element) => element.remove());
+
+    const closing = await slow("closing");
+    await main.evaluate(() => {
+        window.form.close(true);
+        window.kit.ui.toast("Closing.", { timeout: 400 });
+    });
+    await expect.poll(() => main.evaluate(() => window.stayed["Closing."] ?? 0)).toBeGreaterThanOrEqual(390);
+    await closing.evaluate((element) => element.remove());
 });
 
 test("a form the app takes out of the page as it opens doesn't hold the toasts back for good", async ({ demo }) => {

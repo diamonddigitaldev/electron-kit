@@ -1,6 +1,6 @@
 # Page Components
 
-The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
+The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the settings card, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
 
 [All the docs](README.md)
 
@@ -9,6 +9,38 @@ The page library's parts: icons, toasts, prompts, form dialogs, the parts of a s
 A Material icon (`<span class="material-icons-round" aria-hidden="true">settings</span>`) can't be selected or
 copied, in the kit's parts or an app's own HTML, while the text around it still can. `kit.css` does it for the
 class, so an app needs no CSS of its own.
+
+An icon beside text is level with the middle of its capitals. In a plain line box it isn't: most fonts leave more
+room above the capitals than below the baseline, so a centred icon looks up to 1.25px too high. The kit's own parts,
+and Bootstrap's checkbox and switch labels, do this already. For the app's own:
+
+- **A button's label goes in a `<span>`** after its icon. Text on its own can't be styled, so it stays as it was.
+- **Any other text beside an icon** takes the class `kit-beside-icon`, in a row that centres its items. The icon is then
+  centred on the whole text, however many lines it's on.
+
+```html
+<button type="button" class="btn btn-sm btn-secondary d-inline-flex align-items-center gap-1">
+    <span class="material-icons-round" aria-hidden="true">add</span><span>Add Files</span>
+</button>
+```
+
+An icon-only button takes `kit-icon-button` beside `btn`: it's square, as tall as the buttons next to it, with its icon
+in the middle. It works with `btn-sm`, in an input group and in the kit's cards. Name it with an `aria-label` and a
+`title`.
+
+```html
+<button type="button" class="btn btn-sm btn-outline-secondary kit-icon-button" title="Move Up" aria-label="Move Up">
+    <span class="material-icons-round" aria-hidden="true">arrow_upward</span>
+</button>
+```
+
+> [!WARNING]
+> Never put `kit-beside-icon` on the icon. It moves the glyph and leaves its box where it was, so a check that
+> measures boxes misses it.
+
+Text that wraps avoids leaving one word alone on its last line: `kit.css` sets `text-wrap-style: pretty` on the page, so
+an app's own text has it too. Text boxes don't, as their lines would move while someone types. A toast's
+button may still sit alone on its last line.
 
 ## Toasts
 
@@ -38,7 +70,7 @@ until it's dismissed, unless it's given a `timeout`.
 Toasts show over an open prompt or form dialog too, in the same place, and can be pressed and read out there. The kit
 moves the host into the dialog once it has opened, and back as it starts to close. A toast that's already showing
 stays as it is, and isn't read out twice. One that comes while a dialog is opening or closing, or just before, shows once
-that's done.
+that's done, and its time starts then.
 
 ## Prompts
 
@@ -478,6 +510,38 @@ keepLog.input.disabled = true;           // the switch itself, for anything else
   without calling it. `checked` is `false` if not given.
 - A mistake in the options throws before anything is drawn.
 
+## The Settings Card
+
+`kit.ui.settingsCard(options)` is one thing's settings, such as a server's, in a card opened and closed by its
+header bar.
+
+```js
+const card = kit.ui.settingsCard({
+    icon: "dns",
+    title: server.name,
+    badge: "Default",                    // a pill after the title; left out or "" for none
+    summary: [address, status.element],  // under the header, always there
+    body: [lifetime, fallback.element],  // the settings, there while it's open
+    footer: [test, setDefault],          // its buttons, always there
+    onToggle: (open) => remember(server.id, open),
+});
+$("servers-pane").append(card.element);
+card.set({ title: "Home Server", badge: "" });   // only what's given changes
+card.open();                             // or close(); card.opened says which. Neither calls onToggle
+```
+
+- **The header bar** is the icon, the title, the badge, the app's own `controls`, then the chevron. A click anywhere on
+  it opens or closes the card. A button or link in `controls` does its own thing instead.
+- **The settings slide** open and closed over `--dur-state`, at once under reduced motion. Closed, or closing, nothing
+  in them can be focused. After `card.open()`, a field in them can be focused straight away.
+- **The title can be copied.** A click that ends a selection of it leaves the card as it was.
+- **By keyboard,** the header is one stop, the chevron's button, with its ring round the whole bar; Enter and Space
+  press it. A screen reader hears a button named by the title, expanded or collapsed.
+- **`icon`, `title` and `body` are needed.** `controls`, `summary`, `body` and `footer` each take an element or a list
+  of them. `open: true` starts it open.
+- **`onToggle(open)`** is called when a person opens or closes it.
+- A mistake in the options throws before anything is drawn.
+
 ## The Stepped Slider
 
 `kit.ui.stepSlider(options)` is a choice of a few whole numbers, such as how many transfers run at once: a line
@@ -551,8 +615,8 @@ titles:
 - **After a colon, the next word is capitalised:** "Queued: Starts when one of the 3 running finishes.",
   "Failed: The server closed the connection."
 - **Items between bullets (` · `) are Title Case, unless an item is a sentence:** "3 Files Converted · 1 Failed"
-  (`summarise()`), "1 Paused · 2 Ready", "Uploaded · End-to-End Encrypted", "Uploading 81% · File 32 of 38". Short
-  words after an item's first stay small ("to", "of", "the"). Two things a status line would join with a comma
-  are bullet-separated items instead.
+  (`summarise()`), "1 Paused · 2 Ready", "Uploaded · End-to-End Encrypted",
+  "Uploading · 81% Complete · File 32 of 38". Short words after an item's first stay small ("to", "of", "the"). Two
+  things a status line would join with a comma are bullet-separated items instead.
 - **A name or an address is never recased**, wherever it stands: a file's name (`IMG_2041.jpg and 37 More`), a
   server's address, an app's name.

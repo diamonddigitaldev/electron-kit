@@ -134,7 +134,8 @@ test("the line beside the buttons is level with them, takes two even lines where
     await time.fill("0:10");
     await expect(note).not.toHaveClass(/text-danger-emphasis/);
     await main.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    // Closed, not only no longer open: the next form opens only then.
+    await expect(main.locator("dialog.kit-form-dialog")).toHaveCount(0);
 
     /** Where the line and the buttons are: the line's own words, not only its box. */
     const measure = (text) => openForm(main, { note: text }).then(() => settled(main)).then(() => main.evaluate(() => {
@@ -157,7 +158,7 @@ test("the line beside the buttons is level with them, takes two even lines where
     expect(Math.abs(one.off)).toBeLessThanOrEqual(1);
     expect(one.left).toBe(0);
     await main.keyboard.press("Escape");
-    await expect(main.locator("dialog[open]")).toHaveCount(0);
+    await expect(main.locator("dialog.kit-form-dialog")).toHaveCount(0);
     const two = await measure("This line is too long for the room there is beside the buttons.");
     expect(two.rows).toBe(2);
     expect(two.uneven).toBeLessThan(80);

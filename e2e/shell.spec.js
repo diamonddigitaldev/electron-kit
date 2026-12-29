@@ -396,7 +396,7 @@ test("every Settings tab's content fills the pane, edge to edge, in a wide windo
         });
     }
     // Each child of each tab is as wide as the pane's inside: nothing holds a tab to a column.
-    expect(seen).toEqual({ General: [0], Update: [0], Credits: [0] });
+    expect(seen).toEqual({ General: [0, 0], Update: [0], Credits: [0] });
 });
 
 test("a help line wraps at a reading measure in a wide window: the app's own tab and Update", async ({ demo }) => {
@@ -408,7 +408,7 @@ test("a help line wraps at a reading measure in a wide window: the app's own tab
     for (const name of ["General", "Update"]) {
         await main.getByRole("tab", { name, exact: name !== "Update" }).click();
         const pane = main.getByRole("tabpanel", { name: name === "Update" ? /^Update/ : name });
-        const lines = await pane.evaluate((el) => [...el.querySelectorAll(".form-text")].map((help) => {
+        const lines = await pane.evaluate((el) => [...el.querySelectorAll(".form-text")].filter((help) => help.checkVisibility({ visibilityProperty: true })).map((help) => {
             help.textContent = "A long help line that goes on and on, ".repeat(8).trim();
             // 75 characters of the line's own font: the measure it's held to.
             const probe = document.createElement("span");

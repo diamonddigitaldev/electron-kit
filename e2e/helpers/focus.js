@@ -18,9 +18,11 @@ async function focused(page) {
     const [, role, name = ""] = /^- ([\w-]+)(?: "((?:[^"\\]|\\.)*)")?/.exec(first) ?? [];
     const ring = await page.evaluate(() => {
         const element = document.activeElement;
-        const style = getComputedStyle(element);
+        // A settings card's button is its chevron; its ring goes round the header it presses.
+        const ringed = element.matches(".kit-settings-card-toggle") ? element.parentElement : element;
+        const style = getComputedStyle(ringed);
         const behind = [];
-        for (let node = element.parentElement; node; node = node.parentElement) {
+        for (let node = ringed.parentElement; node; node = node.parentElement) {
             behind.push(getComputedStyle(node).backgroundColor);
         }
         return {

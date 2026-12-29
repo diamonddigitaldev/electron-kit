@@ -242,6 +242,18 @@ a:hover {
     box-shadow: none;
 }
 
+/* -- Running text ---------------------------------------------------------------
+   Text on more than one line avoids leaving one word alone on the last. Not in
+   a text box, whose lines would move as they're typed. */
+body {
+    text-wrap-style: pretty;
+}
+
+textarea,
+[contenteditable] {
+    text-wrap-style: auto;
+}
+
 /* -- Icons ----------------------------------------------------------------------
    A Material icon is its name ("settings"), drawn as a glyph by the font, so
    selecting one highlights it and copying it pastes the name. None can be,
@@ -250,6 +262,38 @@ a:hover {
    icons back. */
 .material-icons-round {
     user-select: none !important;
+}
+
+/* Text beside an icon. A row centres the icon on the text's line, but a font has
+   more room above its capitals than below them, so in Segoe UI the icon looked
+   0.75 to 1.25px high. Here the text's box is trimmed to its capitals, then
+   padded evenly back to the line's height, so the row centres the capitals, in
+   any font, and the box is as tall as it was (0.016px is what Chromium's
+   rounding takes off, enough to move what's centred beside it by a whole
+   pixel). It's for the text, and never
+   matches an icon: its glyph would move while its box stayed put. An app puts
+   kit-beside-icon on text of its own that has an icon beside it; a button's
+   label needs only a span. */
+.kit-beside-icon,
+.btn > .material-icons-round + span:not(.material-icons-round, .badge),
+.kit-dialog-title > span:not(.material-icons-round),
+.kit-card-name,
+.kit-status-text,
+.kit-bulk-count,
+.kit-settings-card-title,
+.toast-body {
+    text-box: trim-both cap alphabetic;
+    padding-block: calc((1lh - 1cap) / 2) calc((1lh - 1cap) / 2 + 0.016px);
+}
+
+/* A checkbox's or switch's label, level with it in the same way. Bootstrap
+   floats the box in the middle of the label's first line; as a block at that
+   line's top, the label can be trimmed too. */
+.form-check-label {
+    display: inline-block;
+    vertical-align: top;
+    text-box: trim-both cap alphabetic;
+    padding-block: calc((1lh - 1cap) / 2) calc((1lh - 1cap) / 2 + 0.016px);
 }
 
 /* -- Checkboxes and switches ------------------------------------------------
@@ -973,9 +1017,11 @@ a:hover {
     pointer-events: none;
 }
 
+/* The icon and the close button are centred on the message, however many lines
+   it's on. */
 .toast-note {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 0.6rem;
     padding: 0.7rem 1rem;
     border-left: 4px solid;
@@ -1003,7 +1049,6 @@ a:hover {
 .toast-success { background-color: #198754; border-color: #146c43; color: #fff; }
 .toast-danger  { background-color: #dc3545; border-color: #b02a37; color: #fff; }
 
-/* The glyph sits on the body's first line. */
 .toast-note .toast-icon {
     flex-shrink: 0;
     font-size: 18px;
@@ -1013,6 +1058,31 @@ a:hover {
 .toast-body {
     flex: 1 1 auto;
     line-height: 1.3125rem;
+}
+
+/* With a list, the message keeps its row, and the list goes under it. */
+.toast-note:has(> .toast-detail) {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 0;
+}
+
+.toast-note > .toast-detail {
+    grid-area: 2 / 2;
+}
+
+/* With a button after the message, only the message's own words count: its
+   last two move to the next line together, and wrap only where there's no
+   room for both. The button goes wherever it then fits. */
+.toast-body:has(> .toast-message-end) {
+    text-wrap-style: auto;
+}
+
+/* Never on the message's first line and wrapped: its trim would measure from
+   the last line, and draw the others above the toast. */
+.toast-message-end.together {
+    display: inline-block;
+    max-width: 100%;
 }
 
 .toast-close {
@@ -1080,6 +1150,7 @@ a:hover {
     border-radius: 4px;
     background-color: rgb(0 0 0 / 0.08);
     font-size: 0.8rem;
+    line-height: 1.3125rem;
     list-style: none;
 }
 
@@ -1150,13 +1221,13 @@ a:hover {
 /* -- Busy buttons -----------------------------------------------------------------
    kit.ui.busy(): Bootstrap's small spinner before the label, sized to the
    button's own text (0.8em, its ring 0.15em), so a busy button is the same
-   height as it was. The spinner turns under reduced motion too, slower
+   height as it was, its middle on the label's capitals'. The spinner turns under reduced motion too, slower
    (Bootstrap's own rule): it's the only sign the work goes on. */
 .kit-busy .spinner-border-sm {
     --bs-spinner-width: 0.8em;
     --bs-spinner-height: 0.8em;
     --bs-spinner-border-width: 0.15em;
-    --bs-spinner-vertical-align: -0.1em;
+    --bs-spinner-vertical-align: calc((1cap - 0.8em) / 2);
     margin-right: 0.35em;
 }
 
@@ -1505,6 +1576,204 @@ a:hover {
 .kit-bulk-actions {
     display: flex;
     gap: 0.35rem;
+}
+
+/* -- Settings cards ------------------------------------------------------------
+   kit.ui.settingsCard(): one thing's settings, opened and closed by the
+   header bar, which reaches past its row into the card's padding, so there's
+   more to press and the row stays level with what's under it. */
+.kit-settings-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--radius-card);
+}
+
+.kit-settings-card-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: -0.3rem -0.5rem;
+    padding: 0.3rem 0.5rem;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    transition: background-color var(--dur-micro) var(--ease-micro);
+}
+
+.kit-settings-card-head:hover {
+    background-color: rgba(var(--accent-rgb), var(--wash-hover-fill));
+}
+
+/* Bootstrap lets a click through a disabled button, or a busy one, to what's
+   behind it: here the bar, which would open the card. */
+.kit-settings-card-head :disabled {
+    pointer-events: auto;
+}
+
+/* The button is the chevron, but the whole bar is what's pressed, so the ring
+   goes round the bar. */
+.kit-settings-card-head:has(> .kit-settings-card-toggle:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--accent-text);
+    outline-offset: 0;
+}
+
+.kit-settings-card-toggle:focus-visible {
+    outline: none;
+}
+
+.kit-settings-card-icon {
+    flex-shrink: 0;
+    font-size: 18px;
+    color: var(--bs-secondary-color);
+}
+
+.kit-settings-card-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    font-weight: 500;
+    user-select: text;
+}
+
+/* Its capitals in the pill's middle, as the title's are in its line. */
+.kit-settings-card-badge {
+    flex-shrink: 0;
+    text-box: trim-both cap alphabetic;
+    padding: calc((1lh - 1cap) / 2 + 0.1rem) 0.45rem;
+    border: 1px solid rgba(var(--accent-rgb), var(--wash-semantic-border));
+    border-radius: 999px;
+    background-color: rgba(var(--accent-rgb), var(--wash-semantic-fill));
+    color: var(--accent-text);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+.kit-settings-card-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--bs-secondary-color);
+}
+
+.kit-settings-card-toggle .material-icons-round {
+    transition: transform var(--dur-micro) var(--ease-micro);
+}
+
+.kit-settings-card.open .kit-settings-card-toggle .material-icons-round {
+    transform: rotate(180deg);
+}
+
+.kit-settings-card-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.kit-settings-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin-bottom: 0.5rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+/* The settings slide open and closed. The row grows from nothing to the
+   settings' own height, and what doesn't fit yet is cut off. Closed, the
+   margin takes back the card's gap, so nothing is left between the parts
+   round it. */
+.kit-settings-card-slide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 0fr;
+    margin-top: -0.45rem;
+    transition: grid-template-rows var(--dur-state) var(--ease-standard),
+                margin-top var(--dur-state) var(--ease-standard);
+}
+
+.kit-settings-card.open > .kit-settings-card-slide {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+}
+
+/* Closing, they're hidden once they've slid shut. */
+.kit-settings-card-clip {
+    min-height: 0;
+    overflow-y: clip;
+    visibility: hidden;
+    transition: visibility var(--dur-state);
+}
+
+/* Opening, they show from the start, so one can be focused at once. Open,
+   nothing is cut off, so a focus ring or a menu can reach past them. */
+.kit-settings-card.open > .kit-settings-card-slide > .kit-settings-card-clip {
+    overflow-y: visible;
+    visibility: visible;
+    transition: overflow-y var(--dur-state) step-end allow-discrete;
+}
+
+.kit-settings-card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.kit-settings-card-footer .btn {
+    --bs-btn-padding-y: 0.12rem;
+    --bs-btn-padding-x: 0.5rem;
+    --bs-btn-font-size: 0.75rem;
+}
+
+/* -- The icon-only button ---------------------------------------------------------
+   An app's own .btn with an icon and no text takes kit-icon-button too: as
+   tall as the .btn beside it, as wide as it's tall, the icon in the middle.
+   1lh is the button's own line, so it follows .btn-sm, .btn-lg and the
+   smaller buttons in the kit's cards. Taller by min-height, so a row or an
+   input group that stretches its buttons still does. Busy, it's as wide as
+   its label. */
+.btn.kit-icon-button {
+    --kit-icon-button-size: calc(1lh + 2 * var(--kit-icon-button-padding, var(--bs-btn-padding-y)) + 2 * var(--bs-btn-border-width));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: var(--kit-icon-button-size);
+    min-height: var(--kit-icon-button-size);
+    padding: 0;
+}
+
+.kit-card .kit-icon-button {
+    --kit-icon-button-padding: 0.1rem;
+}
+
+/* Bootstrap pads a sized group's buttons outright, not through its variable. */
+.input-group-sm > .kit-icon-button {
+    --kit-icon-button-padding: 0.25rem;
+}
+
+.input-group-lg > .kit-icon-button {
+    --kit-icon-button-padding: 0.5rem;
+}
+
+.kit-icon-button > .material-icons-round {
+    font-size: 16px;
+}
+
+.btn.kit-icon-button.kit-busy {
+    width: auto;
+    padding-inline: var(--bs-btn-padding-x);
 }
 
 /* -- The stepped slider ---------------------------------------------------------

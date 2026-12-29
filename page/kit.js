@@ -50,8 +50,9 @@
 // (its name, lines, status dot, bar and buttons), kit.ui.cardGrid() lays a
 // list's cards out and selects them, kit.ui.bulkBar() acts on what's selected,
 // kit.ui.busy() shows a button doing what it says, kit.ui.switchField() is a
-// switch whose help line says what the state it's in does, and
-// kit.ui.stepSlider() is a choice of a few whole numbers, its knob snapping to
+// switch whose help line says what the state it's in does,
+// kit.ui.settingsCard() is one thing's settings, opened and closed by its
+// header bar, and kit.ui.stepSlider() is a choice of a few whole numbers, its knob snapping to
 // each. kit.keys.onKey() listens for a section's own shortcuts, never while
 // someone types or a modal is open; kit.format is the house's wording for
 // counts, sizes and times.
@@ -533,6 +534,9 @@
     /** Since when each toast has shown. */
     const toastSince = new WeakMap();
 
+    /** Each toast's own timer, to start as it shows. */
+    const toastTimers = new WeakMap();
+
     /**
      * The toasts waiting to show, while a dialog opens or closes over the page
      * (null when none does). Nothing there can be read out for that moment, and
@@ -549,6 +553,7 @@
         }
         toastHost().append(note);
         toastSince.set(note, performance.now());
+        toastTimers.get(note)?.();
     }
 
     /** Hold the toasts: one already read out stays, and isn't read again if it moves; one that can't have been waits. */
@@ -624,6 +629,9 @@
     /** The most rows a toast's detail list shows; a last row says how many more there are. */
     const TOAST_DETAIL_LIMIT = 50;
 
+    /** The most characters the last two words of a toast's message have, to go to the next line together. */
+    const TOAST_PAIR_LIMIT = 40;
+
     /** A number for each toast's detail list, so its button can name it. */
     let toastDetails = 0;
 
@@ -635,7 +643,7 @@
      * and the one thing in it that can be selected and copied) and a note.
      * The list is left out of the host's live region: the button says it's
      * open, and a screen reader reads it when it's reached.
-     * @param {HTMLElement} body - The toast's message, which the button and the list go in.
+     * @param {HTMLElement} body - The toast's message, which the button goes in; the list goes after it.
      * @param {{ label: string, items: () => (string | { name: string, note?: string })[] }} action
      */
     function toastAction(body, { label, items }) {
@@ -652,13 +660,23 @@
                         : el("li", {}, [el("span", { className: "toast-detail-name", text: String(row.name) }), row.note ? ` — ${row.note}` : null])
                 )));
                 if (rows.length > TOAST_DETAIL_LIMIT) list.append(el("li", { className: "toast-detail-more", text: `and ${rows.length - TOAST_DETAIL_LIMIT} more` }));
-                body.append(list);
+                // Beside the message, not in it, so the toast's icon is centred on the message alone.
+                body.after(list);
             }
             const open = list.hidden;
             list.hidden = !open;
             button.setAttribute("aria-expanded", String(open));
             button.textContent = open ? "Hide" : label;
         });
+        // The button may be alone on the last line, but no word of the message is: its last two stay
+        // together, and none is brought down to join the button. Not a pair with a long name in it,
+        // which would only take more lines, nor one with no words before it, which has nowhere to go.
+        const [last] = body.textContent.match(/\S+\s+\S+\s*$/) ?? [];
+        if (last) {
+            const before = body.textContent.slice(0, -last.length);
+            const together = before.trim() !== "" && last.trim().length <= TOAST_PAIR_LIMIT;
+            body.replaceChildren(before, el("span", { className: `toast-message-end${together ? " together" : ""}`, text: last }));
+        }
         body.append(" ", button);
     }
 
@@ -691,7 +709,6 @@
             body,
             close,
         ]);
-        showToast(note);
 
         let timer = null;
         let closed = false;
@@ -708,7 +725,17 @@
             setTimeout(gone, 1000);
         }
         close.addEventListener("click", dismiss);
-        if (stay > 0) timer = setTimeout(dismiss, stay);
+        // Its time runs while it shows, not while it waits for a dialog to open or close, and from
+        // the start again if it's put back: a window that's minimised can hold it for as long as it is.
+        if (stay > 0) {
+            toastTimers.set(note, () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    if (!toastsWaiting?.includes(note)) dismiss();
+                }, stay);
+            });
+        }
+        showToast(note);
         return { element: note, close: dismiss };
     }
 
@@ -1280,7 +1307,9 @@
                 }
                 if (event.key !== "Tab") return;
                 // Tab past its last control, or Shift+Tab before its first, leaves it, closed, for its item.
-                const controls = [...dialog.querySelectorAll(FOCUSABLE)].filter((node) => !node.disabled && node.checkVisibility());
+                // A closed settings card's fields aren't among them: hidden, or inert while it slides shut.
+                const controls = [...dialog.querySelectorAll(FOCUSABLE)]
+                    .filter((node) => !node.disabled && !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true }));
                 const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
                 if (controls.length === 0 || event.target === edge || (event.shiftKey && event.target === dialog)) {
                     event.preventDefault();
@@ -2392,6 +2421,139 @@
         return { element, input, set };
     }
 
+    // -- The settings card -----------------------------------------------------------
+
+    /** How many settings cards there are, so each body has an id of its own. */
+    let settingsCards = 0;
+
+    /**
+     * One thing's settings, a server's say, in a card opened and closed by its
+     * header bar: the glyph, the title, a badge ("Default"), the app's own
+     * controls, then the chevron. Under it the summary, always there, then the
+     * body, which slides open and closed, then the footer's buttons, always there.
+     *
+     * The chevron is the button: named by the title, with aria-expanded, and a
+     * ring round the whole header when it's focused by keyboard. A click
+     * anywhere on the header does the same, bar one on a control the app put
+     * there, or one that ends a selection of the title, which can be copied.
+     * @param {{
+     *   icon: string,
+     *   title: string,
+     *   badge?: string,
+     *   controls?: HTMLElement | HTMLElement[],
+     *   summary?: HTMLElement | HTMLElement[],
+     *   body: HTMLElement | HTMLElement[],
+     *   footer?: HTMLElement | HTMLElement[],
+     *   open?: boolean,
+     *   onToggle?: (open: boolean) => void,
+     * }} options
+     * @returns {{ element: HTMLElement, readonly opened: boolean, open(): void, close(): void, set(state: { icon?: string, title?: string, badge?: string }): void }}
+     */
+    function settingsCard(options = {}) {
+        const fail = (message) => {
+            throw new Error(`kit.ui.settingsCard(): ${message}`);
+        };
+        const text = (value) => typeof value === "string" && value !== "";
+        const known = (given, keys, where) => {
+            const extra = Object.keys(given).find((key) => !keys.includes(key));
+            if (extra !== undefined) fail(`${where} has no option "${extra}".`);
+        };
+        const checkHead = ({ icon: glyph, title, badge }, where = "") => {
+            if (glyph !== undefined && !text(glyph)) fail(`${where}icon must be a Material Icons Round glyph.`);
+            if (title !== undefined && !text(title)) fail(`${where}title must be text.`);
+            if (badge !== undefined && typeof badge !== "string") fail(`${where}badge must be text, or "" for none.`);
+        };
+        if (options === null || typeof options !== "object") fail("options must be { icon, title, body, … }.");
+        known(options, ["icon", "title", "badge", "controls", "summary", "body", "footer", "open", "onToggle"], "it");
+        const { icon: glyph = "", title = "", badge = "", open = false, onToggle } = options;
+        checkHead({ icon: glyph, title, badge });
+        const parts = {};
+        for (const key of ["controls", "summary", "body", "footer"]) {
+            parts[key] = options[key] === undefined ? [] : [options[key]].flat();
+            if (!parts[key].every((part) => part instanceof HTMLElement)) fail(`${key} must be the app's element, or a list of them.`);
+        }
+        if (parts.body.length === 0) fail("body must be the app's element, or a list of them.");
+        if (typeof open !== "boolean") fail("open must be true or false.");
+        if (onToggle !== undefined && typeof onToggle !== "function") fail("onToggle must be a function, or left out.");
+
+        const id = `kit-settings-card-${++settingsCards}`;
+        const glyphPart = icon(glyph, "kit-settings-card-icon");
+        const titlePart = el("span", { className: "kit-settings-card-title" });
+        const badgePart = el("span", { className: "kit-settings-card-badge" });
+        const toggle = el("button", { className: "kit-settings-card-toggle", attrs: { type: "button", "aria-controls": id } }, [icon("expand_more")]);
+        const head = el("div", { className: "kit-settings-card-head" }, [glyphPart, titlePart, badgePart, ...parts.controls, toggle]);
+        const slot = (name) => parts[name].length > 0 && el("div", { className: `kit-settings-card-${name}` }, parts[name]);
+        const body = slot("body");
+        body.id = id;
+        // Two wrappers, so the body can slide: the one that grows, and the one that cuts off what doesn't fit yet.
+        const slide = el("div", { className: "kit-settings-card-slide" }, [el("div", { className: "kit-settings-card-clip" }, [body])]);
+        const element = el("div", { className: "kit-settings-card", attrs: { role: "group" } }, [head, slot("summary"), slide, slot("footer")]);
+
+        let opened;
+        function show(value) {
+            opened = value;
+            element.classList.toggle("open", opened);
+            // The CSS hides it once it has slid shut; until then, nothing in it can be pressed or focused.
+            body.inert = !opened;
+            toggle.setAttribute("aria-expanded", String(opened));
+            toggle.title = opened ? "Hide Settings" : "Show Settings";
+        }
+        // A field focused as the card opens is brought into view once there's room to scroll to it.
+        slide.addEventListener("transitionend", ({ target, propertyName }) => {
+            if (target !== slide || propertyName !== "grid-template-rows" || !opened) return;
+            if (body.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: "nearest" });
+        });
+
+        /** What's selected, to tell a click that ends a selection from one with an old selection about. */
+        const selected = () => {
+            const { anchorNode, anchorOffset, focusNode, focusOffset, isCollapsed } = getSelection();
+            return { parts: [anchorNode, anchorOffset, focusNode, focusOffset], inHead: !isCollapsed && (head.contains(anchorNode) || head.contains(focusNode)) };
+        };
+        let before = null;
+        head.addEventListener("pointerdown", () => {
+            before = selected();
+        });
+        head.addEventListener("click", (event) => {
+            const control = event.target.closest(CARD_CONTROLS);
+            if (control !== toggle && control !== null && head.contains(control)) return;
+            if (control !== toggle && before) {
+                const now = selected();
+                if (now.inHead && now.parts.some((part, i) => part !== before.parts[i])) return;
+            }
+            show(!opened);
+            onToggle?.(opened);
+        });
+
+        function set(state) {
+            if (state === null || typeof state !== "object") fail("set() takes { icon, title, badge }.");
+            known(state, ["icon", "title", "badge"], "set()");
+            checkHead(state, "set(): ");
+            if (state.icon !== undefined) glyphPart.textContent = state.icon;
+            if (state.title !== undefined) {
+                titlePart.textContent = state.title;
+                titlePart.title = state.title;
+                element.setAttribute("aria-label", state.title);
+                toggle.setAttribute("aria-label", state.title);
+            }
+            if (state.badge !== undefined) {
+                badgePart.textContent = state.badge;
+                badgePart.hidden = state.badge === "";
+            }
+        }
+        set({ icon: glyph, title, badge });
+        show(open);
+
+        return {
+            element,
+            get opened() {
+                return opened;
+            },
+            open: () => show(true),
+            close: () => show(false),
+            set,
+        };
+    }
+
     // -- The stepped slider ----------------------------------------------------------
 
     /** The most values a stepped slider takes: a wider range is a number field. */
@@ -2658,7 +2820,7 @@
     }, true);
 
     window.kit = {
-        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, stepSlider },
+        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, settingsCard, stepSlider },
         format: { plural, countOf, groupDigits, formatBytes, formatEta, formatDuration, summarise },
         keys: { isTyping, onKey },
     };

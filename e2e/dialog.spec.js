@@ -145,7 +145,8 @@ test("a form's anatomy: a modal named by its title, the glyph, the app's own row
 test("the focus starts on the first field it can take, Tab stays inside, and the focus goes back on close", async ({ demo }) => {
     const main = await demo.mainWindow();
     const opener = main.getByRole("button", { name: "Open Isolated Window" });
-    const dialog = main.locator("dialog[open]");
+    // Open or not: a form leaves the page once it has closed, about a frame after it isn't open, and only then does the next open.
+    const dialog = main.locator("dialog.kit-form-dialog");
 
     // A line of text, a hidden row and a disabled field are passed over.
     await opener.focus();
@@ -451,7 +452,7 @@ test("the demo's Advanced Options: an upload's options, Apply off while a value 
     await downloads.press("Enter");
     await expect(dialog).toHaveCount(0);
     // Its warning stays on its line; the focus is back on Advanced Options.
-    await expect(ready.locator(".kit-card-settings")).toHaveText("Not encrypted: This server is plain HTTP.");
+    await expect(ready.locator(".kit-card-settings")).toHaveText("Not Encrypted · Plain HTTP");
     await expect(ready.getByRole("button", { name: "Advanced Options" })).toBeFocused();
 
     // An upload with no warning shows what's set on it: receipts.csv, cancelled, then tried again.
@@ -477,7 +478,7 @@ test("the demo's Advanced Options: an upload's options, Apply off while a value 
     await dialog.getByRole("button", { name: "Apply" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(card.locator(".kit-card-settings")).toHaveText("2 Days · 1 Download");
-    await expect(ready.locator(".kit-card-settings")).toHaveText("Not encrypted: This server is plain HTTP.");
+    await expect(ready.locator(".kit-card-settings")).toHaveText("Not Encrypted · Plain HTTP");
 
     // With no upload waiting in the selection, it says so.
     await main.keyboard.press("Escape");

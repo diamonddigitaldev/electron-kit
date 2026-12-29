@@ -201,7 +201,7 @@ test("update() draws the whole state each time: what's left out is hidden, a nam
     expect(await shown()).toEqual(["kit-card-head", "kit-card-route", "kit-card-status"]);
     await expect(main.locator("#made select")).toBeEnabled();
 
-    await draw(main, { name: "Link from drop.example.com", route: false, settings: { text: "Not encrypted: This server is plain HTTP.", tone: "warning" } });
+    await draw(main, { name: "Link from drop.example.com", route: false, settings: { text: "Not Encrypted · Plain HTTP", tone: "warning" } });
     expect(await shown()).toEqual(["kit-card-head", "kit-card-settings"]);
     await expect(main.locator("#made .kit-card-settings")).toHaveClass(/kit-card-settings-warning/);
     const made = main.getByRole("group", { name: "Link from drop.example.com" });

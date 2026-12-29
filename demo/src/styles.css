@@ -73,6 +73,21 @@
     width: 6rem;
 }
 
+/* Settings > General's servers, one card under another. */
+.demo-servers {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 1rem;
+}
+
+.demo-address {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+    user-select: text;
+}
+
 /* The Controls section: Bootstrap's controls, one under another. */
 .demo-controls {
     display: grid;

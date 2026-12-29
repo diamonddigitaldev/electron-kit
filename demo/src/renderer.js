@@ -43,7 +43,99 @@ function renderGeneral(pane) {
         },
         onChange: async (checked) => applySettings(await window.kitAPI.setSettings({ showAccentSample: checked })),
     });
-    pane.replaceChildren(accentSwitch.element);
+    pane.replaceChildren(accentSwitch.element, ...serverCards());
+}
+
+/** A field under its label, for a server's settings. */
+function serverField(label, id, value) {
+    const wrap = document.createElement("div");
+    const name = Object.assign(document.createElement("label"), { className: "form-label small mb-1", htmlFor: id, textContent: label });
+    const input = Object.assign(document.createElement("input"), { className: "form-control form-control-sm", type: "number", min: "1", id, value });
+    wrap.append(name, input);
+    return wrap;
+}
+
+/**
+ * Two servers, each in a kit.ui.settingsCard(), as Dropgate lists its own: its
+ * address and status always there, its settings opened by the header bar, and
+ * its buttons under them. Set as Default moves the badge.
+ */
+function serverCards() {
+    const servers = [
+        { id: "home", name: "Home Server", address: "https://files.example.org", icon: "dns", state: { text: "Online · Version 4.1.0", tone: "success" } },
+        { id: "backup", name: "Backup Server", address: "http://192.168.1.20:52443", icon: "lan", state: { text: "Not Checked", tone: "muted" } },
+    ];
+    const button = (label, onClick) => {
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-sm btn-outline-secondary", textContent: label });
+        b.addEventListener("click", () => onClick(b));
+        return b;
+    };
+    const arrow = (glyph, label, onClick) => {
+        const b = button("", onClick);
+        b.classList.add("kit-icon-button");
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        const icon = Object.assign(document.createElement("span"), { className: "material-icons-round", textContent: glyph });
+        icon.setAttribute("aria-hidden", "true");
+        b.append(icon);
+        return b;
+    };
+    const cards = servers.map(({ id, name, address, icon, state }) => {
+        const line = window.kit.ui.statusLine(state);
+        const fallback = window.kit.ui.switchField({
+            id: `${id}-fallback`,
+            label: "Allow Fallback",
+            help: {
+                on: "If this server can't take a new upload, the next one is tried.",
+                off: "New uploads go to this server only.",
+            },
+        });
+        const test = button("Test", async (b) => {
+            const restore = window.kit.ui.busy(b, "Testing…");
+            line.set({ text: "Checking…", tone: "running" });
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            line.set({ text: "Online · Version 4.1.0", tone: "success" });
+            restore();
+        });
+        const setDefault = button("Set as Default", () => makeDefault(id));
+        const up = arrow("arrow_upward", "Move Up", () => move(id, -1));
+        const down = arrow("arrow_downward", "Move Down", () => move(id, 1));
+        const card = window.kit.ui.settingsCard({
+            icon,
+            title: name,
+            summary: [Object.assign(document.createElement("div"), { className: "demo-address", textContent: address }), line.element],
+            body: [serverField("Max downloads", `${id}-downloads`, "10"), fallback.element],
+            footer: [test, setDefault, up, down],
+        });
+        return { id, card, setDefault, up, down };
+    });
+    function makeDefault(id) {
+        for (const server of cards) {
+            server.card.set({ badge: server.id === id ? "Default" : "" });
+            server.setDefault.hidden = server.id === id;
+        }
+    }
+    const list = document.createElement("div");
+    list.className = "demo-servers";
+    /** Move a server up (-1) or down (1), and keep the keyboard on its button, or on the other once it's at an end. */
+    function move(id, by) {
+        const from = cards.findIndex((server) => server.id === id);
+        const [server] = cards.splice(from, 1);
+        cards.splice(from + by, 0, server);
+        drawOrder();
+        const [pressed, other] = by < 0 ? [server.up, server.down] : [server.down, server.up];
+        (pressed.disabled ? other : pressed).focus();
+    }
+    function drawOrder() {
+        list.append(...cards.map(({ card }) => card.element));
+        cards.forEach(({ up, down }, i) => {
+            up.disabled = i === 0;
+            down.disabled = i === cards.length - 1;
+        });
+    }
+    makeDefault("home");
+    drawOrder();
+    return [list];
 }
 
 /** Put the demo's settings in place. */
@@ -153,12 +245,12 @@ function transfer(spec) {
         const cancel = { label: "Cancel", variant: "outline-danger", onClick: () => moveTo(item, "cancelled") };
         const files = item.files > 1 ? ` · File ${item.fileAt} of ${item.files}` : "";
         const states = {
-            reading: { name: "Reading the link…", status: { text: "Reading the file list…", tone: "running" }, route: false, locked: true },
+            reading: { name: "Reading the link…", status: { text: "Reading Files…", tone: "running" }, route: false, locked: true },
             ready: { status: { text: "Ready", tone: "ready" }, actions: [{ label: "Upload", variant: "primary", onClick: () => moveTo(item, "running") }] },
             // Locked, but it hasn't started, so it can still be taken off the queue.
             queued: { status: { text: "Queued: Starts when one of the 3 running finishes.", tone: "muted" }, locked: true, canRemove: true, actions: [cancel] },
             running: {
-                status: { text: `Uploading ${item.percent}%${files}`, tone: "running" }, percent: item.percent, locked: true,
+                status: { text: `Uploading · ${item.percent}% Complete${files}`, tone: "running" }, percent: item.percent, locked: true,
                 actions: [{ label: "Pause", onClick: (button) => moveTo(item, "paused", { button, busyLabel: "Pausing…" }) }, cancel],
             },
             paused: {
@@ -172,7 +264,7 @@ function transfer(spec) {
                     { label: "Delete", variant: "outline-danger", onClick: (button) => moveTo(item, "deleted", { button, busyLabel: "Deleting…" }) },
                 ],
             },
-            deleted: { status: { text: "Deleted from the server. Its link no longer works.", tone: "muted" }, locked: true },
+            deleted: { status: { text: "Deleted", tone: "muted" }, locked: true },
             cancelled: { status: { text: "Cancelled", tone: "muted" }, actions: [{ label: "Retry", onClick: () => moveTo(item, "ready") }] },
         };
         const state = states[item.state];
@@ -231,7 +323,7 @@ function fillQueue() {
         transfer({ icon: "upload_file", name: "quarterly-report.pdf", server: "drop", meta: "2.4 MB", state: "done", link: "https://drop.example.com/f5aa7a2f-c0de" }),
         conversion({ icon: "audio_file", name: "interview.wav", from: "WAV", target: "mp3", meta: "48 kHz · 12:30 · 126 MB", state: "failed" }),
         transfer({ icon: "upload_file", name: "receipts.csv", server: "drop", meta: "22 KB", state: "queued" }),
-        transfer({ icon: "upload_file", name: "printer-manual.pdf", server: "nas", meta: "5.2 MB", settings: { text: "Not encrypted: This server is plain HTTP.", tone: "warning" }, state: "ready" }),
+        transfer({ icon: "upload_file", name: "printer-manual.pdf", server: "nas", meta: "5.2 MB", settings: { text: "Not Encrypted · Plain HTTP", tone: "warning" }, state: "ready" }),
         conversion({ icon: "image", name: "poster.png", from: "PNG", target: "webp", meta: "2400×3600 · 8.1 MB", state: "done" }),
         transfer({ icon: "file_copy", name: "38 files", server: "drop", meta: "1.2 GB · IMG_2041.jpg and 37 More", state: "running", percent: 62, files: 38, fileAt: 24 }),
         conversion({ icon: "audio_file", name: "notes.m4a", from: "M4A", target: "mp3", meta: "44.1 kHz · 3:12 · 4.4 MB", state: "cancelled" }),

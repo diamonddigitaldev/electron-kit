@@ -280,8 +280,10 @@ test("every focus ring the kit draws is a solid ring in the accent's text shade,
     assert.equal(rule(".btn-close")["--bs-btn-close-focus-shadow"], "none");
     assert.equal(rule(".form-control:focus, .form-select:focus")["box-shadow"], "none");
     // Nothing that can take focus goes without a ring, but a bar item's panel itself: it takes the focus as it opens,
-    // so a screen reader reads its name, and Tab goes on to its controls, which have theirs.
-    assert.deepEqual(KIT_RULES.filter((r) => r.declarations.outline === "none" || r.declarations.outline === "0").map((r) => r.selector), [".kit-statusbar-panel:focus"]);
+    // so a screen reader reads its name, and Tab goes on to its controls, which have theirs; and a settings card's
+    // chevron, whose ring is round the header bar it presses.
+    assert.deepEqual(KIT_RULES.filter((r) => r.declarations.outline === "none" || r.declarations.outline === "0").map((r) => r.selector), [".kit-statusbar-panel:focus", ".kit-settings-card-toggle:focus-visible"]);
+    assert.equal(rule(".kit-settings-card-head:has(> .kit-settings-card-toggle:focus-visible)").outline, ring);
 });
 
 test("every range's knob is the accent's fill, its hover shade while pressed, with no glow; Bootstrap's grey when disabled", () => {
@@ -321,6 +323,22 @@ test("the tick and the knob are drawn by the kit, spring into place, and are tim
     for (const { selector, declarations } of KIT_RULES.filter((r) => r.selector.includes("form-check-input"))) {
         if (declarations.transition) assert.doesNotMatch(declarations.transition.replace(/var\(--dur-[a-z]+\)/g, ""), /\d(ms|s)/, selector);
     }
+});
+
+test("a settings card's settings slide by the state token: hidden once shut, shown from the start of opening, and cut off only while they slide", () => {
+    const flat = (value) => value.replace(/\s+/g, " ");
+    const slide = rule(".kit-settings-card-slide");
+    assert.equal(slide["grid-template-rows"], "0fr");
+    assert.equal(flat(slide.transition), "grid-template-rows var(--dur-state) var(--ease-standard), margin-top var(--dur-state) var(--ease-standard)");
+    // Closed, the margin takes back exactly the card's gap.
+    assert.equal(slide["margin-top"], `-${rule(".kit-settings-card").gap}`);
+    assert.deepEqual(rule(".kit-settings-card.open > .kit-settings-card-slide"), { "grid-template-rows": "1fr", "margin-top": "0" });
+    assert.deepEqual(rule(".kit-settings-card-clip"), {
+        "min-height": "0", "overflow-y": "clip", visibility: "hidden", transition: "visibility var(--dur-state)",
+    });
+    assert.deepEqual(rule(".kit-settings-card.open > .kit-settings-card-slide > .kit-settings-card-clip"), {
+        "overflow-y": "visible", visibility: "visible", transition: "overflow-y var(--dur-state) step-end allow-discrete",
+    });
 });
 
 test("the Settings tabs sit on a thin line, with a bar in the accent's fill that moves by transition", () => {

@@ -5,11 +5,12 @@
 // the images are taken on a Windows CI runner, so they show Segoe UI as most
 // people see it, and Linux runs every other test without them.
 //
-// Twenty-three states, each a whole window:
+// Twenty-four states, each a whole window:
 // - Settings > Update with an update waiting (and the dot), downloading, ready
 //   to install, restarting (Restart Now busy), checking (Check for Updates
 //   busy), and after a check that failed;
-// - Settings on its General, Update and Credits tabs;
+// - Settings on its General, Update and Credits tabs, and on General with a
+//   settings card open, its header focused by keyboard;
 // - Controls at rest (the box ticked, the switch off, the stepped slider at
 //   3), and toggled by keyboard (the box unticked, the switch on, the slider
 //   moved to 5 and focused);
@@ -30,10 +31,10 @@
 // - a form (kit.ui.dialog()), the demo's Advanced Options over the Queue,
 //   its first field focused; and a wide one, Choose a Frame, its slider
 //   focused by keyboard, with a toast over it.
-// All twenty-three in the demo's accent, in the light and dark themes. The
+// All twenty-four in the demo's accent, in the light and dark themes. The
 // seven that show the most accent (the rail, Controls toggled, the Queue at
 // rest and selected, the bar and its panel, the form) again in each of the
-// three apps' accents (test/fixtures/accents/), in both themes. 88 images.
+// three apps' accents (test/fixtures/accents/), in both themes. 90 images.
 //
 // So that an image only changes when the look does: the window's page is
 // 760 x 600 at a scale factor of 1, drawn without the GPU; motion is reduced, so every transition ends
@@ -174,6 +175,13 @@ const STATES = {
         await then?.(main, demo);
         await blur(main);
     }])),
+    "settings-card": async (main) => {
+        await main.locator(".nav-rail .nav-settings").click();
+        await main.getByRole("tab", { name: "General" }).click();
+        await tab(main, 3);
+        await main.keyboard.press("Enter");
+        await expect(main.getByRole("button", { name: "Home Server" })).toHaveAttribute("aria-expanded", "true");
+    },
     ...Object.fromEntries(["General", "Update", "Credits"].map((name) => [`settings-${name.toLowerCase()}`, async (main, demo) => {
         await main.locator(".nav-rail .nav-settings").click();
         if (name === "Update") {
