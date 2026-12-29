@@ -107,7 +107,11 @@ function createMainWindow() {
         show: false,
         webPreferences: { preload: path.join(__dirname, "preload.js") },
     });
-    win.once("ready-to-show", () => win.show());
+    win.once("ready-to-show", () => {
+        win.show();
+        // For the tests: on Windows a window is visible, and can be closed, while show() is still at work.
+        globalThis.demoShown = true;
+    });
 }
 
 function createIsolatedWindow() {

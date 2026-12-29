@@ -7,12 +7,23 @@
 //
 // The icon and the notification are watched where the kit makes them, in the
 // main process. The notification isn't shown for real, so a run leaves
-// nothing in the machine's notification centre.
+// nothing in the machine's notification centre, and every machine counts as
+// showing them: CI's Linux has no libnotify, where the kit shows none.
 
 const { test, expect } = require("./helpers/demo");
 
-/** Watch the demo's tray icons and notifications, from before it makes any. */
-const watch = (demo) => demo.app.evaluate(({ Tray, Notification }) => {
+/**
+ * Watch the demo's tray icons and notifications, from before it makes any.
+ * Its window has been shown first: the demo shows it once it's ready, which
+ * can be after its page is, and would bring back one already closed.
+ */
+async function watch(demo) {
+    await expect.poll(() => demo.app.evaluate(() => globalThis.demoShown === true)).toBe(true);
+    await demo.app.evaluate(watchTray);
+}
+
+/** In the main process: keep what the tray and notifications are given. */
+function watchTray({ Tray, Notification }) {
     globalThis.seen = { tooltip: null, menu: null, tray: null, destroyed: 0, notices: [] };
     const { seen } = globalThis;
     const { setToolTip, setContextMenu, destroy } = Tray.prototype;
@@ -28,10 +39,11 @@ const watch = (demo) => demo.app.evaluate(({ Tray, Notification }) => {
         seen.destroyed += 1;
         return destroy.call(this);
     };
+    Notification.isSupported = () => true;
     Notification.prototype.show = function () {
         seen.notices.push({ title: this.title, body: this.body });
     };
-});
+}
 
 const startWork = (demo) => demo.app.evaluate(() => globalThis.demoWork.start());
 const finishWork = (demo) => demo.app.evaluate(() => globalThis.demoWork.finish());
@@ -81,7 +93,8 @@ test("closed with work going, the window hides to the tray with its page kept, a
         tooltip: "electron-kit Demo: 1 Running",
         labels: ["Open electron-kit Demo", "1 Running", "", "Quit"],
     });
-    expect((await facts(demo)).notices, "one notification").toHaveLength(1);
+    const title = process.platform === "linux" ? "Still Running in the Background" : "Still Running in the Tray";
+    expect((await facts(demo)).notices, "one notification").toEqual([{ title, body: expect.stringMatching(/^1 sample goes on/) }]);
 
     const ways = [
         () => clickItem(demo, "Open electron-kit Demo"),

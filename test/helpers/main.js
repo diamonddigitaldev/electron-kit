@@ -184,8 +184,9 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
         show() {
             this.shown = true;
         }
+        static supported = true;
         static isSupported() {
-            return true;
+            return FakeNotification.supported;
         }
     }
 

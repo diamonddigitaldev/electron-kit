@@ -227,7 +227,11 @@ function createTray({ options, name, main, reopen, log }) {
             enter(now);
             tell(now);
         });
-        win.on("show", leave);
+        // On Windows show() handles other events before it says "show". A close among them has hidden the window
+        // again by then, and without its icon there'd be no way back to it.
+        win.on("show", () => {
+            if (win.isVisible()) leave();
+        });
         // One made already showing has had its show event.
         if (win.isVisible()) leave();
     }

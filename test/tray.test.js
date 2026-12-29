@@ -110,6 +110,16 @@ test("Open, a click on the icon and the notification each bring the window back,
     }
 });
 
+test("a window closed while it's being shown keeps its icon when the show event comes late", async () => {
+    const { kit, win } = await app();
+    win.closeNow();
+    win.emit("show");
+    assert.equal(win.isVisible(), false);
+    assert.equal(kit.tray.showing, true);
+    win.show();
+    assert.equal(kit.tray.showing, false);
+});
+
 test("a second launch brings the window back from the tray, and the icon goes", async () => {
     const { kit, win, electron } = await app();
     win.closeNow();
@@ -127,6 +137,15 @@ test("a notification says it's still running, the first time in a run only", asy
     win.show();
     win.closeNow();
     assert.equal(notifications.length, 1);
+});
+
+test("where the system shows no notifications, none is made, and the window still goes to the tray", async () => {
+    const { kit, win, notifications, electron } = await app();
+    electron.Notification.supported = false;
+    win.closeNow();
+    kit.notify({ title: "2 Uploads Finished", body: "Both are done." });
+    assert.equal(notifications.length, 0);
+    assert.equal(kit.tray.showing, true);
 });
 
 test("the notification's words agree with the count, and on Linux name no tray", () => {
