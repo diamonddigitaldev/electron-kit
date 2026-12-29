@@ -315,6 +315,7 @@ const STATES = {
         await main.keyboard.press("Escape");
         await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
         const card = main.getByRole("group", { name: "printer-manual.pdf", exact: true });
+        await card.scrollIntoViewIfNeeded();
         await card.getByRole("button", { name: "Link Access: Public" }).press("Enter");
         await main.keyboard.press("End");
         await expect(main.getByRole("menuitemradio", { name: "Private" })).toBeFocused();

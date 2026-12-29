@@ -39,6 +39,7 @@ function build(page, { wrap = "list", choices = CHOICES, value = "public" } = {}
         select.className = "form-select form-select-sm";
         select.setAttribute("aria-label", "Upload to");
         select.append(new Option("Example Drop", "drop"), new Option("Family Files", "family"));
+        window.select = select;
         const own = document.createElement("div");
         own.className = "d-flex";
         if (wrap === "own") own.append(select, window.access.element);
@@ -215,6 +216,46 @@ test("in a form, Escape closes the menu and leaves the form open", async ({ demo
     await expect(dialog).toHaveCount(0);
 });
 
+test("with the menu open and the focus on its button, Escape closes just the menu, and Down goes into it", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await build(main);
+    // Pressed on the button, let go of elsewhere: no click, so it stays open, with the focus on the button.
+    const press = async () => {
+        const box = await opener(main).boundingBox();
+        await main.mouse.move(box.x + 5, box.y + 5);
+        await main.mouse.down();
+        await main.mouse.move(box.x + 5, box.y - 40);
+        await main.mouse.up();
+        await expect(opener(main)).toBeFocused();
+        await expect(menuOf(main)).toBeVisible();
+    };
+    await opener(main).click();
+    await press();
+    await main.keyboard.press("ArrowDown");
+    await expect(choice(main, "Public")).toBeFocused();
+    await press();
+    await main.keyboard.press("Escape");
+    await expect(menuOf(main)).toHaveCount(0);
+    expect((await heard(main)).keys).not.toContain("Escape");
+});
+
+test("last in the bottom bar's panel, Tab from the open menu closes both and goes to the bar's item", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate((choices) => {
+        window.demoShell.statusBar.show(true);
+        window.access = window.kit.ui.menuButton({ label: "Link Access", choices, value: "public" });
+        window.demoShell.statusBar.item("checks").panel.append(window.access.element);
+    }, CHOICES);
+    const item = main.locator("#kit-statusbar-checks");
+    await item.click();
+    await main.getByRole("button", { name: "Link Access: Public" }).press("Enter");
+    await expect(choice(main, "Public")).toBeFocused();
+    await main.keyboard.press("Tab");
+    await expect(menuOf(main)).toHaveCount(0);
+    await expect(main.getByRole("dialog", { name: "Check Details" })).toBeHidden();
+    await expect(item).toBeFocused();
+});
+
 // -- What closes it ---------------------------------------------------------------------
 
 test("the button again, a click elsewhere, a scroll, a prompt, another view, and leaving the page each close it", async ({ demo }) => {
@@ -243,12 +284,27 @@ test("the button again, a click elsewhere, a scroll, a prompt, another view, and
     await expect(choice(main, "Public")).toBeFocused();
 
     await main.evaluate(() => {
-        const scroller = Object.assign(document.createElement("div"), { id: "scroller" });
-        scroller.style.cssText = "height: 80px; overflow: auto";
-        scroller.append(Object.assign(document.createElement("div"), { style: "height: 400px" }));
-        window.made.element.after(scroller);
+        for (const id of ["other", "scroller"]) {
+            const scroller = Object.assign(document.createElement("div"), { id });
+            scroller.style.cssText = "height: 120px; overflow: auto";
+            scroller.append(Object.assign(document.createElement("div"), { style: "height: 400px" }));
+            document.getElementById("overview-view").prepend(scroller);
+        }
+        document.getElementById("scroller").prepend(window.made.element);
     });
-    await main.evaluate(() => { document.getElementById("scroller").scrollTop = 50; });
+    // Moving the card closed it, as it left the page for a moment.
+    await closed("moved");
+    // A scroll just before it opens, heard once it has, isn't one; nor is another list's.
+    await main.evaluate(() => {
+        document.getElementById("scroller").scrollTop = 10;
+        window.access.button.click();
+    });
+    await main.evaluate(() => new Promise((done) => {
+        document.getElementById("other").addEventListener("scroll", () => requestAnimationFrame(done));
+        document.getElementById("other").scrollTop = 50;
+    }));
+    await expect(menuOf(main)).toBeVisible();
+    await main.evaluate(() => { document.getElementById("scroller").scrollTop = 40; });
     await closed("a scroll");
     await expect(opener(main)).toBeFocused();
 
@@ -289,6 +345,8 @@ for (const wrap of ["list", "own", "alone"]) {
         await expect(menuOf(main)).toHaveCount(0);
         await expect(opener(main)).toBeDisabled();
         if (wrap !== "alone") await expect(select).toBeDisabled();
+        // Bootstrap would let the press through to the card, and hide the tooltip.
+        expect(await opener(main).evaluate((button) => getComputedStyle(button).pointerEvents)).toBe("auto");
         // A press on it doesn't open it, and isn't one on the card behind it.
         const box = await opener(main).boundingBox();
         await main.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -306,6 +364,34 @@ for (const wrap of ["list", "own", "alone"]) {
         if (wrap !== "alone") await expect(select).toBeEnabled();
     });
 }
+
+test("a list of one keeps what the app disabled, too; a plain button after a select takes only its own width", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await build(main);
+    const seen = await main.evaluate(() => {
+        const field = () => Object.assign(window.select.cloneNode(true), { disabled: false });
+        const show = (control) => {
+            const card = window.kit.ui.card({ icon: "upload_file", name: "b.txt", route: { label: "To", control } });
+            card.element.style.maxWidth = "320px";
+            window.made.element.after(card.element);
+            return card;
+        };
+        const off = field();
+        off.disabled = true;
+        const one = show([off]);
+        const states = [off.disabled];
+        for (const locked of [true, false]) {
+            one.update({ locked });
+            states.push(off.disabled);
+        }
+        const [wide, button] = [field(), Object.assign(document.createElement("button"), { className: "btn btn-sm btn-secondary", textContent: "Test" })];
+        show([wide, button]);
+        return { states, wide: wide.offsetWidth, button: button.offsetWidth };
+    });
+    expect(seen.states).toEqual([true, true, true]);
+    expect(seen.button).toBeLessThan(60);
+    expect(seen.wide).toBeGreaterThan(180);
+});
 
 test("beside a select it's as tall as it, the select takes the room, and the route's label stays on its text's line", async ({ demo }) => {
     const main = await demo.mainWindow();
@@ -408,6 +494,9 @@ test("set() changes the choice, the choices or both, without onChange; an open m
     await expect(choice(main, "Only Me")).toBeDisabled();
     await expect(choice(main, "People You Choose")).toBeEnabled();
     await expect(choice(main, "People You Choose")).toHaveAccessibleDescription("They sign in to open it.");
+    // In another order, with a new one: the focus stays on its choice, so Enter chooses what it was on.
+    await main.evaluate((choices) => window.access.set({ choices }), [CHOICES[3], { value: "team", icon: "groups", name: "Team" }, CHOICES[0], CHOICES[1], CHOICES[2]]);
+    await expect(choice(main, "Private")).toBeFocused();
     // Fewer, the focused one gone: the focus goes to the chosen one.
     await main.evaluate((choices) => window.access.set({ choices, value: "public" }), CHOICES.slice(0, 2));
     await expect(menuOf(main).getByRole("menuitemradio")).toHaveCount(2);

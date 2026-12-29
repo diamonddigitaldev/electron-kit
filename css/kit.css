@@ -1430,7 +1430,11 @@ textarea,
     border: 0;
 }
 
-.kit-card-controls > :not(.kit-menu-button) {
+.kit-card-controls > * {
+    flex: 0 0 auto;
+}
+
+.kit-card-controls > :first-child:not(.kit-menu-button) {
     flex: 1 1 0;
     min-width: 0;
 }
@@ -1819,7 +1823,8 @@ textarea,
 
 /* Bootstrap lets a click through a disabled button, here to the card behind
    it, which would be picked. */
-.kit-menu-toggle:disabled {
+.btn.kit-menu-toggle:disabled,
+fieldset:disabled .btn.kit-menu-toggle {
     pointer-events: auto;
 }
 

@@ -578,7 +578,7 @@ access.button.disabled = true;               // a locked card does this for you
 - **By keyboard,** Enter, Space or Down opens the menu on the chosen one. Up, Down, Home and End move, and Enter or
   Space chooses. Escape closes it and gives the focus back to the button. Tab closes it and moves on. A list's own keys,
   such as Delete, do nothing while it's open.
-- **It closes** on a click elsewhere, a scroll, or when the button is disabled or goes from the page.
+- **It closes** on a click elsewhere, when a scroll moves the button, or when the button is disabled or goes from the page.
 - **It's never cut off** by a scrolling list or a dialog. It opens below the button, or above where there's more room,
   and scrolls if the window is shorter than it.
 - **To a screen reader** it's a `menu` of `menuitemradio` choices.

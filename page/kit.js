@@ -1312,7 +1312,9 @@
                 const controls = [...dialog.querySelectorAll(FOCUSABLE)]
                     .filter((node) => !node.disabled && !node.closest("[inert]") && node.checkVisibility({ visibilityProperty: true }));
                 const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
-                if (controls.length === 0 || event.target === edge || (event.shiftKey && event.target === dialog)) {
+                // What has the focus now, not the key's target: a menu in here gives its focus to its button first.
+                const from = document.activeElement;
+                if (controls.length === 0 || from === edge || (event.shiftKey && from === dialog)) {
                     event.preventDefault();
                     closePanel(entry, { focusBack: true });
                 }
@@ -1901,8 +1903,8 @@
         // One field is disabled itself. Several, or the app's own wrapper, sit in a fieldset, which disables every
         // control inside it and leaves alone what the app has disabled.
         const routeParts = route ? [route.control].flat() : [];
-        const routeLock = routeParts.length === 1 && "disabled" in routeParts[0]
-            ? routeParts[0]
+        const routeLock = route && !Array.isArray(route.control) && "disabled" in route.control
+            ? route.control
             : el("fieldset", { className: "kit-card-controls", attrs: { role: "presentation" } }, routeParts);
         const routeLine = route && el("div", { className: "kit-card-route" }, [
             ...(route.label !== undefined
@@ -2581,7 +2583,7 @@
      * are "Link Access: Public". Enter, Space or Down opens the menu, on the
      * chosen one; Up, Down, Home and End move, Enter or Space chooses, Escape
      * closes, and Tab closes and goes on from the button. A click elsewhere or
-     * a scroll closes it too. It's a popover, so nothing it's in cuts it off,
+     * a scroll that moves the button closes it too. It's a popover, so nothing it's in cuts it off,
      * and it opens below the button, or above where there's more room.
      *
      * A choice's disabled is why it can't be chosen, shown in place of its
@@ -2686,9 +2688,13 @@
         /** What hears a click elsewhere or a scroll while the menu is open; null while it's closed. */
         let listening = null;
 
+        /** Where the button was when the menu was last placed. */
+        let placedAt = null;
+
         /** Under the button, or over it where there's more room, its right edge on the button's where that fits. */
         function place() {
             const at = button.getBoundingClientRect();
+            placedAt = at;
             const width = menu.offsetWidth;
             const height = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
             const below = innerHeight - at.bottom - MENU_GAP - MENU_EDGE;
@@ -2724,7 +2730,9 @@
                 if (!element.contains(event.target)) close();
             }, { capture: true, signal });
             document.addEventListener("scroll", (event) => {
-                if (!menu.contains(event.target)) close({ focusBack: true });
+                // A scroll from just before it opened is only heard now, and hasn't moved the button since.
+                const { top, left } = button.getBoundingClientRect();
+                if (!menu.contains(event.target) && (top !== placedAt.top || left !== placedAt.left)) close({ focusBack: true });
             }, { capture: true, signal });
             addEventListener("blur", () => close({ focusBack: true }), { signal });
             requestAnimationFrame(follow);
@@ -2756,13 +2764,22 @@
         button.addEventListener("keydown", (event) => {
             // Enter held down as it chose: it doesn't open the menu again.
             if (event.key === "Enter" && event.repeat) event.preventDefault();
-            if (event.key !== "ArrowDown") return;
-            event.preventDefault();
-            open();
+            if (event.key === "ArrowDown") {
+                event.preventDefault();
+                if (listening) items[chosen()].item.focus();
+                else open();
+            } else if (listening && (event.key === "Escape" || event.key === "Tab")) {
+                // Still open with the focus here: a press on the button, let go of somewhere else.
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                close();
+            }
         });
         menu.addEventListener("keydown", (event) => {
-            // The menu has the keyboard: a list's own keys (Escape, Delete, Ctrl+A) aren't for the list now.
-            event.stopPropagation();
+            // The menu has the keyboard: a list's own keys (Escape, Delete, Ctrl+A) aren't for the list now. Tab leaves it.
+            if (event.key !== "Tab") event.stopPropagation();
             const last = items.length - 1;
             const at = items.findIndex(({ item }) => item === document.activeElement);
             const to = {
@@ -2803,11 +2820,15 @@
                 const next = state.choices === undefined ? choices : checkChoices(state.choices);
                 const nextValue = state.value === undefined ? value : state.value;
                 checkValue(nextValue, next);
+                // The items are drawn again in place, so the focus follows its choice, or goes to the chosen one if it's gone.
+                const held = items.findIndex(({ item }) => item === document.activeElement);
+                const heldValue = choices[held]?.value;
                 choices = next;
                 value = nextValue;
                 draw();
-                // Its item gone from an open menu, the focus goes to the chosen one.
-                if (listening && !element.contains(document.activeElement)) items[chosen()].item.focus();
+                if (held < 0) return;
+                const to = choices.findIndex((choice) => choice.value === heldValue);
+                items[to < 0 ? chosen() : to].item.focus();
             },
         };
     }
