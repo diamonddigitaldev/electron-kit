@@ -138,22 +138,24 @@ jobs:
         run: npm test
 
   electron:
-    name: Electron tests and packaged demo (${{ matrix.os }})
+    name: Electron tests (${{ matrix.os }})
     if: ${{ !inputs.update-visual-baselines }}
     runs-on: ${{ matrix.os }}
-    # The suite runs twice (unpackaged, then against the packaged demo), and on
-    # Ubuntu that has taken 11 to 20 minutes: at 20, it was cancelled twice.
+    # The suite runs here unpackaged, and against the packaged demo in a job of
+    # its own: together they took 20 to 24 minutes, and a slow runner reached 30.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - &setup-node
+        uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
@@ -162,12 +164,14 @@ jobs:
             demo/package-lock.json
 
       # npm 12, as on the development machine: it only runs the install scripts package.json allows.
-      - name: Install npm 12
+      - &npm-12
+        name: Install npm 12
         run: npm install -g npm@12
 
       # Windows runners install global packages outside Node's own folder, and
       # setup-node puts Node's folder, with its bundled npm, first on PATH.
-      - name: Put npm 12 first on PATH
+      - &npm-12-first
+        name: Put npm 12 first on PATH
         if: runner.os == 'Windows'
         shell: pwsh
         run: npm prefix -g >> $env:GITHUB_PATH
@@ -175,7 +179,8 @@ jobs:
       # The demo installs the kit from this checkout as a packed copy
       # (demo/.npmrc). Electron downloads its binary the first time it's asked
       # where it is, so that's done here.
-      - name: Install dependencies and Electron
+      - &dependencies
+        name: Install dependencies and Electron
         run: |
           npm --version
           npm ci
@@ -184,7 +189,8 @@ jobs:
 
       # The libraries Electron needs, and Xvfb, the virtual display its windows
       # open on. Playwright runs apt-get with sudo itself.
-      - name: Install Electron's system libraries and Xvfb
+      - &system-libraries
+        name: Install Electron's system libraries and Xvfb
         if: runner.os == 'Linux'
         run: npx playwright install-deps chromium
 
@@ -202,6 +208,39 @@ jobs:
       - name: Run the Electron tests
         if: runner.os == 'Windows'
         run: npx playwright test
+
+      # When a visual test fails, the image it expected, the one it took and
+      # the difference, so the failure can be seen. A workflow artifact is as
+      # private as the repository, and it's kept 3 days.
+      - name: Upload the visual differences
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-differences-${{ github.run_attempt }}
+          path: |
+            test-results/**/*-actual.png
+            test-results/**/*-expected.png
+            test-results/**/*-diff.png
+          if-no-files-found: ignore
+          retention-days: 3
+
+  packaged:
+    name: Packaged demo (${{ matrix.os }})
+    if: ${{ !inputs.update-visual-baselines }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+    steps:
+      # The same setup as the Electron tests above.
+      - *checkout
+      - *setup-node
+      - *npm-12
+      - *npm-12-first
+      - *dependencies
+      - *system-libraries
 
       # The .rpm target (builder/base.json) needs rpmbuild, from the rpm package.
       - name: Check for rpmbuild
@@ -332,7 +371,7 @@ jobs:
         if: failure() && runner.os == 'Windows'
         uses: actions/upload-artifact@v7
         with:
-          name: visual-differences-${{ github.run_attempt }}
+          name: visual-differences-packaged-${{ github.run_attempt }}
           path: |
             test-results/**/*-actual.png
             test-results/**/*-expected.png
