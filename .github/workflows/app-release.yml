@@ -1,0 +1,244 @@
+name: App release
+
+# Builds a desktop app for Windows and Linux from its release's commit, and
+# attaches the files to the release: the installers and packages, the
+# installer's blockmap, then latest.yml, and latest-linux.yml last, so the
+# updater never finds an update file before the files it names. Each app calls
+# it from its own release.yml, when a release is published (docs/releasing.md).
+#
+# Run by anything else, or with dry-run, it's a dry run: it builds and checks
+# the same way and lists what a release would attach. It attaches nothing.
+#
+# The jobs are kept apart on purpose. The app's build runs its dependencies'
+# code, so its job has a read-only token. Only the job that attaches can write
+# to the repository, and it runs none of the app's code: it takes the files as
+# workflow artifacts, and checks each against the size and SHA-256 its build
+# gave. It attaches nothing until both platforms are built and checked.
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: The app's folder, the one its package.json is in.
+        type: string
+        default: '.'
+      branches:
+        description: The branches a release can be made from, separated by spaces. The release's commit must be on one of them.
+        type: string
+        default: master
+      node-version:
+        description: The Node.js version to build with.
+        type: string
+        default: '26'
+      dry-run:
+        description: Attach nothing, even for a published release.
+        type: boolean
+        default: false
+      keep-files:
+        description: In a dry run, keep the built files as workflow artifacts for a day. On a public repository, anyone signed in to GitHub can download them.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      dry-run: ${{ steps.check.outputs.dry-run }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      # The commit the run is for: a release's is its tag's.
+      - &checkout-app
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # This workflow's own scripts, at the commit the app pinned. checkout only
+      # writes inside the workspace, so they're moved out of it: an app's files
+      # can be "**/*", which would pack them.
+      - &checkout-scripts
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .app-release-scripts
+          sparse-checkout: .github/scripts/app-release
+          persist-credentials: false
+
+      - &move-scripts
+        name: Move the scripts out of the app
+        shell: bash
+        working-directory: .
+        run: |
+          mv .app-release-scripts/.github/scripts/app-release "$RUNNER_TEMP/app-release"
+          rm -rf .app-release-scripts
+
+      - &setup-node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Check the version, the pre-release flag and the branch
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_DIRECTORY: ${{ inputs.working-directory }}
+          BRANCHES: ${{ inputs.branches }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          EVENT_ACTION: ${{ github.event.action }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: node "$RUNNER_TEMP/app-release/check.mjs"
+
+  # The app's build. No step here is given a token, and nothing is cached: a
+  # cache could bring in what another workflow left there.
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+          - platform: linux
+            os: ubuntu-latest
+    # Each platform sets only its own.
+    outputs:
+      windows: ${{ steps.files.outputs.windows }}
+      linux: ${{ steps.files.outputs.linux }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - *checkout-app
+      - *checkout-scripts
+      - *move-scripts
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          package-manager-cache: false
+
+      # npm 12 only runs the install scripts package.json allows.
+      - name: Install npm 12
+        run: npm install -g npm@12
+
+      # Windows runners install global packages outside Node's own folder, and
+      # setup-node puts Node's folder, with its bundled npm, first on PATH.
+      - name: Put npm 12 first on PATH
+        if: runner.os == 'Windows'
+        run: npm prefix -g >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: |
+          npm --version
+          npm ci
+
+      # The .rpm target needs rpmbuild, from the rpm package.
+      - name: Check for rpmbuild
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v rpmbuild > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends rpm
+          fi
+          rpmbuild --version
+
+      - name: Run the app's release:prepare script, if it has one
+        run: npm run release:prepare --if-present
+
+      - name: Build the packages
+        run: npx --no-install electron-builder ${{ runner.os == 'Windows' && '--win' || '--linux' }} --publish never
+
+      - name: Run the app's release:check script, if it has one
+        run: npm run release:check --if-present
+
+      - name: Check the files a release attaches
+        id: files
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: node "$RUNNER_TEMP/app-release/files.mjs" "$PLATFORM" "$RUNNER_TEMP/release-files"
+
+      - name: Hand the files on
+        if: needs.check.outputs.dry-run == 'false' || inputs.keep-files
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-release-${{ matrix.platform }}
+          path: ${{ runner.temp }}/release-files
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: ${{ needs.check.outputs.dry-run == 'false' && 7 || 1 }}
+
+  # A dry run ends here, with a read-only token.
+  list:
+    name: Release files (not attached)
+    needs: [check, build]
+    if: needs.check.outputs.dry-run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env: &files-env
+      WINDOWS_FILES: ${{ needs.build.outputs.windows }}
+      LINUX_FILES: ${{ needs.build.outputs.linux }}
+    steps:
+      - *checkout-scripts
+      - *move-scripts
+      - *setup-node
+
+      - name: Take the files
+        if: inputs.keep-files
+        uses: actions/download-artifact@v8
+        with:
+          pattern: app-release-*
+          path: ${{ runner.temp }}/release-files
+
+      - name: List the files
+        env:
+          MODE: ${{ inputs.keep-files && 'check' || 'list' }}
+        run: node "$RUNNER_TEMP/app-release/attach.mjs" "$MODE" "$RUNNER_TEMP/release-files"
+
+  # Only a published release runs it. It's the only job that can write to the
+  # repository, so the app's caller must grant contents: write.
+  attach:
+    name: Attach the files
+    needs: [check, build]
+    if: github.event_name == 'release' && needs.check.outputs.dry-run == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env: *files-env
+    steps:
+      - *checkout-scripts
+      - *move-scripts
+      - *setup-node
+
+      - name: Take the files
+        uses: actions/download-artifact@v8
+        with:
+          pattern: app-release-*
+          path: ${{ runner.temp }}/release-files
+
+      - name: Attach the files, update files last
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: node "$RUNNER_TEMP/app-release/attach.mjs" attach "$RUNNER_TEMP/release-files"

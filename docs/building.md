@@ -71,7 +71,7 @@ and the updater finds each channel's release by its tag (checked in both their s
 Stable reads the latest finished release (GitHub's "latest", never a pre-release); Beta and Alpha read the
 newest release in their channel or above it, and take its `latest.yml` when it has no `beta.yml` or
 `alpha.yml`. So attach `latest.yml`, `latest-linux.yml` and each installer's `.blockmap` to every release,
-beside the installers. A release without them can't be checked: the Update tab says "The newest release
+beside the installers. The shared release workflow does this ([Releasing an App](releasing.md)). A release without them can't be checked: the Update tab says "The newest release
 has no update files yet." (and the log says `ERR_UPDATER_CHANNEL_FILE_NOT_FOUND`).
 
 electron-builder merges `extends` deeply (checked in its source, 26.15): objects key by key, with the

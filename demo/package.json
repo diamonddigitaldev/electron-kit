@@ -7,7 +7,8 @@
     "main": "src/main.js",
     "scripts": {
         "start": "electron .",
-        "build": "electron-builder --publish never"
+        "build": "electron-builder --publish never",
+        "release:prepare": "node scripts/release-prepare.js"
     },
     "homepage": "https://github.com/diamonddigitaldev/electron-kit",
     "author": "Diamond Digital Development <https://diamonddigital.dev>",

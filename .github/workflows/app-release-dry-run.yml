@@ -1,0 +1,32 @@
+name: App release dry run
+
+# Releases the demo through app-release.yml, as an app does, when the workflow
+# changes. Only a published release attaches anything, and this never runs on
+# one. The files are handed between the jobs too, so that's checked as well.
+
+on:
+  push:
+    paths:
+      - .github/workflows/app-release.yml
+      - .github/workflows/app-release-dry-run.yml
+      - .github/scripts/app-release/**
+      - demo/electron-builder.cjs
+      - demo/scripts/**
+      - builder/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    name: Demo
+    # What an app's caller grants. Only the job that attaches asks for it, and a
+    # dry run skips that job.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/app-release.yml
+    with:
+      working-directory: demo
+      dry-run: true
+      keep-files: true
