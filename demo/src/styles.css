@@ -46,6 +46,33 @@
     text-decoration: underline;
 }
 
+/* Choose a Frame: the dialog is as wide as the picture can be with the rest of
+   it below, so it never scrolls. The picture is a sky, its sun as far across
+   as the frame is through the video (--at, 0 to 1). */
+.demo-frame-dialog {
+    --dialog-width: calc((100vh - 250px) * 16 / 9 + 2rem);
+}
+
+.demo-frame {
+    align-self: center;
+    width: min(100%, (100vh - 250px) * 16 / 9);
+    aspect-ratio: 16 / 9;
+    border-radius: var(--radius-control);
+    background:
+        radial-gradient(circle at calc(10% + 80% * var(--at)) 38%, #ffe9a8 0 6%, transparent 7%),
+        linear-gradient(#274690 0 20%, #6f8fd0 60%, #f3b27a 72%, #24452f 72.5%);
+}
+
+.demo-frame-time {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.demo-frame-time .form-control {
+    width: 6rem;
+}
+
 /* The Controls section: Bootstrap's controls, one under another. */
 .demo-controls {
     display: grid;

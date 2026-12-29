@@ -132,6 +132,32 @@ test("axe finds nothing with a form open (kit.ui.dialog()), its help lines plain
     expect(found).toEqual([]);
 });
 
+test("axe finds nothing in a wide form, its line plain or saying what's wrong, with a toast of each type over it, in both themes", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    const dialog = main.getByRole("dialog", { name: "Choose a Frame" });
+    const found = [];
+    for (const theme of ["light", "dark"]) {
+        await demo.useTheme(main, theme);
+        await main.getByRole("group", { name: "clip.mp4", exact: true }).getByRole("button", { name: "Advanced Options" }).click();
+        await main.evaluate(() => {
+            for (const type of ["info", "success", "warning", "danger"]) window.kit.ui.toast(`A ${type} toast.`, { type, timeout: 0 });
+        });
+        await expect(dialog.locator(".toast-note")).toHaveCount(4);
+        for (const time of ["0:10", "9:00"]) {
+            await dialog.getByRole("textbox", { name: "Time" }).fill(time);
+            await main.evaluate(() => Promise.all(document.getAnimations()
+                .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+                .map((a) => a.finished.catch(() => {}))));
+            found.push(...(await violations(main)).map((line) => `the ${theme} theme, ${time}: ${line}`));
+        }
+        await main.locator(".toast-note").evaluateAll((notes) => notes.forEach((note) => note.remove()));
+        await main.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+    }
+    expect(found).toEqual([]);
+});
+
 test("axe catches an accent that fails AA, so a clean run means something", async ({ demo }) => {
     const main = await demo.mainWindow();
     // File Converter's accent before the kit: white on #28a745 is 3.13:1, and its green as text 3.13:1.
