@@ -1655,8 +1655,38 @@ a:hover {
     border-top: 1px solid var(--bs-border-color);
 }
 
-.kit-settings-card-body[hidden] {
-    display: none;
+/* The settings slide open and closed. The row grows from nothing to the
+   settings' own height, and what doesn't fit yet is cut off. Closed, the
+   margin takes back the card's gap, so nothing is left between the parts
+   round it. */
+.kit-settings-card-slide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 0fr;
+    margin-top: -0.45rem;
+    transition: grid-template-rows var(--dur-state) var(--ease-standard),
+                margin-top var(--dur-state) var(--ease-standard);
+}
+
+.kit-settings-card.open > .kit-settings-card-slide {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+}
+
+/* Closing, they're hidden once they've slid shut. */
+.kit-settings-card-clip {
+    min-height: 0;
+    overflow-y: clip;
+    visibility: hidden;
+    transition: visibility var(--dur-state);
+}
+
+/* Opening, they show from the start, so one can be focused at once. Open,
+   nothing is cut off, so a focus ring or a menu can reach past them. */
+.kit-settings-card.open > .kit-settings-card-slide > .kit-settings-card-clip {
+    overflow-y: visible;
+    visibility: visible;
+    transition: overflow-y var(--dur-state) step-end allow-discrete;
 }
 
 .kit-settings-card-footer {

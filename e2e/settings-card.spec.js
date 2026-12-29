@@ -149,6 +149,83 @@ test("open(), close() and set() change it without onToggle; only what set() is g
     expect(await toggles(main)).toEqual([]);
 });
 
+test("the settings slide open and closed over --dur-state, at once under reduced motion", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main);
+    // The slide is held still and set to its middle and its end, so how fast the machine is doesn't matter.
+    const slide = (open) => main.evaluate((open) => {
+        const { made } = window;
+        const clip = made.element.querySelector(".kit-settings-card-clip");
+        const height = () => made.element.getBoundingClientRect().height;
+        const look = () => ({ height: height(), overflow: getComputedStyle(clip).overflowY, visibility: getComputedStyle(clip).visibility });
+        const start = height();
+        open ? made.open() : made.close();
+        const running = clip.parentElement.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition);
+        running.forEach((a) => a.pause());
+        const at = (ms) => {
+            running.forEach((a) => {
+                a.currentTime = ms;
+            });
+            return look();
+        };
+        const seen = { start, times: running.map((a) => a.effect.getTiming().duration), first: at(0), middle: at(100) };
+        running.forEach((a) => a.finish());
+        return { ...seen, end: look() };
+    }, open);
+
+    const opening = await slide(true);
+    expect(opening.times.length).toBeGreaterThan(0);
+    expect(new Set(opening.times)).toEqual(new Set([200]));
+    expect(opening.first).toEqual({ height: opening.start, overflow: "clip", visibility: "visible" });
+    expect(opening.middle).toMatchObject({ overflow: "clip", visibility: "visible" });
+    expect(opening.middle.height).toBeGreaterThan(opening.start);
+    expect(opening.middle.height).toBeLessThan(opening.end.height);
+    expect(opening.end).toMatchObject({ overflow: "visible", visibility: "visible" });
+
+    const closing = await slide(false);
+    expect(new Set(closing.times)).toEqual(new Set([200]));
+    expect(closing.first).toEqual({ height: opening.end.height, overflow: "clip", visibility: "visible" });
+    expect(closing.middle).toMatchObject({ overflow: "clip", visibility: "visible" });
+    expect(closing.middle.height).toBeGreaterThan(closing.end.height);
+    expect(closing.middle.height).toBeLessThan(opening.end.height);
+    expect(closing.end).toEqual({ height: opening.start, overflow: "clip", visibility: "hidden" });
+
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    const reduced = await slide(true);
+    expect(reduced.times.every((ms) => ms <= 0.01)).toBe(true);
+    expect(reduced.end).toEqual(opening.end);
+});
+
+test("closed, it leaves no gap and nothing in it can be focused, from the moment it closes; open() lets a field be focused at once", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    await buildCard(main);
+    const card = main.getByRole("group", { name: "Home Server" });
+    await expect(card.getByText("The settings")).toBeHidden();
+    // Between the summary and the footer: the card's own gap, once.
+    expect(await main.evaluate(() => {
+        const box = (part) => window.made.element.querySelector(`.kit-settings-card-${part}`).getBoundingClientRect();
+        return box("footer").top - box("summary").bottom - parseFloat(getComputedStyle(window.made.element).rowGap);
+    })).toBeCloseTo(0, 1);
+
+    await main.emulateMedia({ reducedMotion: "no-preference" });
+    const focus = await main.evaluate(() => {
+        const field = document.createElement("input");
+        window.made.element.querySelector(".kit-settings-card-body").append(field);
+        const takes = () => {
+            field.focus();
+            return document.activeElement === field;
+        };
+        const closed = takes();
+        window.made.open();
+        const open = takes();
+        field.blur();
+        window.made.close();
+        return { closed, open, closing: takes() };
+    });
+    expect(focus).toEqual({ closed: false, open: true, closing: false });
+});
+
 test("a long title is cut off, and the badge and the chevron stay in the card", async ({ demo }) => {
     const main = await demo.mainWindow();
     await buildCard(main, { title: "A server with a very long name ".repeat(8).trim() });

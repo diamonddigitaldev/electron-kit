@@ -2402,7 +2402,7 @@
      * One thing's settings, a server's say, in a card opened and closed by its
      * header bar: the glyph, the title, a badge ("Default"), the app's own
      * controls, then the chevron. Under it the summary, always there, then the
-     * body, there while it's open, then the footer's buttons, always there.
+     * body, which slides open and closed, then the footer's buttons, always there.
      *
      * The chevron is the button: named by the title, with aria-expanded, and a
      * ring round the whole header when it's focused by keyboard. A click
@@ -2457,13 +2457,16 @@
         const slot = (name) => parts[name].length > 0 && el("div", { className: `kit-settings-card-${name}` }, parts[name]);
         const body = slot("body");
         body.id = id;
-        const element = el("div", { className: "kit-settings-card", attrs: { role: "group" } }, [head, slot("summary"), body, slot("footer")]);
+        // Two wrappers, so the body can slide: the one that grows, and the one that cuts off what doesn't fit yet.
+        const slide = el("div", { className: "kit-settings-card-slide" }, [el("div", { className: "kit-settings-card-clip" }, [body])]);
+        const element = el("div", { className: "kit-settings-card", attrs: { role: "group" } }, [head, slot("summary"), slide, slot("footer")]);
 
         let opened;
         function show(value) {
             opened = value;
             element.classList.toggle("open", opened);
-            body.hidden = !opened;
+            // The CSS hides it once it has slid shut; until then, nothing in it can be pressed or focused.
+            body.inert = !opened;
             toggle.setAttribute("aria-expanded", String(opened));
             toggle.title = opened ? "Hide Settings" : "Show Settings";
         }

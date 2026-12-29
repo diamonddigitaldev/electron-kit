@@ -527,6 +527,8 @@ card.open();                             // or close(); card.opened says which. 
 
 - **The header bar** is the icon, the title, the badge, the app's own `controls`, then the chevron. A click anywhere on
   it opens or closes the card. A button or link in `controls` does its own thing instead.
+- **The settings slide** open and closed over `--dur-state`, at once under reduced motion. Closed, or closing, nothing
+  in them can be focused. After `card.open()`, a field in them can be focused straight away.
 - **The title can be copied.** A click that ends a selection of it leaves the card as it was.
 - **By keyboard,** the header is one stop, the chevron's button, with its ring round the whole bar; Enter and Space
   press it. A screen reader hears a button named by the title, expanded or collapsed.

@@ -325,6 +325,22 @@ test("the tick and the knob are drawn by the kit, spring into place, and are tim
     }
 });
 
+test("a settings card's settings slide by the state token: hidden once shut, shown from the start of opening, and cut off only while they slide", () => {
+    const flat = (value) => value.replace(/\s+/g, " ");
+    const slide = rule(".kit-settings-card-slide");
+    assert.equal(slide["grid-template-rows"], "0fr");
+    assert.equal(flat(slide.transition), "grid-template-rows var(--dur-state) var(--ease-standard), margin-top var(--dur-state) var(--ease-standard)");
+    // Closed, the margin takes back exactly the card's gap.
+    assert.equal(slide["margin-top"], `-${rule(".kit-settings-card").gap}`);
+    assert.deepEqual(rule(".kit-settings-card.open > .kit-settings-card-slide"), { "grid-template-rows": "1fr", "margin-top": "0" });
+    assert.deepEqual(rule(".kit-settings-card-clip"), {
+        "min-height": "0", "overflow-y": "clip", visibility: "hidden", transition: "visibility var(--dur-state)",
+    });
+    assert.deepEqual(rule(".kit-settings-card.open > .kit-settings-card-slide > .kit-settings-card-clip"), {
+        "overflow-y": "visible", visibility: "visible", transition: "overflow-y var(--dur-state) step-end allow-discrete",
+    });
+});
+
 test("the Settings tabs sit on a thin line, with a bar in the accent's fill that moves by transition", () => {
     assert.equal(rule(".settings-tabs")["border-bottom"], "1px solid var(--bs-border-color)");
     const bar = rule(".settings-tab-indicator");
