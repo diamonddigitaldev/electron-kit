@@ -15,8 +15,11 @@ module.exports = config(require("./package.json"), {
         productName: "electron-kit Demo",
         artifactName: "electron-kit-Demo-${version}.${ext}",
         files: ["src/**/*"],
-        // Its packaged tests run this update server.
-        publish: { provider: "generic", url: "http://127.0.0.1:47613/" },
+        // Its packaged tests run this update server. The app-release workflow's
+        // dry run builds it as an app is built, with its releases on GitHub.
+        publish: process.env.KIT_DEMO_GITHUB_UPDATES
+            ? { provider: "github", owner: "diamonddigitaldev", repo: "electron-kit" }
+            : { provider: "generic", url: "http://127.0.0.1:47613/" },
         linux: { icon: "src/assets/icon.png", category: "Development" },
     },
     fileTypes: [
