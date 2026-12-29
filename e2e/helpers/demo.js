@@ -217,6 +217,16 @@ const test = base.extend({
         const netLogs = [];
         const output = [];
 
+        // Each launch has a temporary folder of its own on Linux. A packaged AppImage that extracts itself does
+        // it in one folder for all its launches, and a second launch deleted it as it quit, under the first.
+        let launches = 0;
+        const launchEnv = () => {
+            if (process.platform !== "linux") return env;
+            const TMPDIR = path.join(root, `tmp-${++launches}`);
+            fs.mkdirSync(TMPDIR);
+            return { ...env, TMPDIR };
+        };
+
         // A hung app gets 10 s to quit, so the teardown can't hang with it.
         const close = (running) => Promise.race([running.close().catch(() => {}), sleep(10_000)]);
 
@@ -227,7 +237,7 @@ const test = base.extend({
             const switches = [`--user-data-dir=${profile}`, ...netLogSwitches(netLog), ...demoSwitches];
             const launched = await electron.launch({
                 ...(PACKAGED ? { executablePath: PACKAGED, args: [...switches, ...demoFiles] } : { executablePath: electronPath(), args: [...switches, DEMO_DIR, ...demoFiles] }),
-                env,
+                env: launchEnv(),
                 colorScheme: null,
             });
             launched.context().on("request", (request) => {
@@ -249,9 +259,10 @@ const test = base.extend({
             // On Linux the launch Playwright makes runs without Chromium's SUID sandbox helper, which a plain
             // spawn aborts on ("not configured correctly"), so the second launch is started the same way.
             const switches = [`--user-data-dir=${profile}`, "--no-proxy-server", ...(process.platform === "linux" ? ["--no-sandbox"] : [])];
+            const options = { env: launchEnv(), stdio: ["ignore", "ignore", "pipe"] };
             const child = PACKAGED
-                ? spawn(PACKAGED, [...switches, ...files], { env, stdio: ["ignore", "ignore", "pipe"] })
-                : spawn(electronPath(), [...switches, DEMO_DIR, ...files], { env, stdio: ["ignore", "ignore", "pipe"] });
+                ? spawn(PACKAGED, [...switches, ...files], options)
+                : spawn(electronPath(), [...switches, DEMO_DIR, ...files], options);
             let stderr = "";
             child.stderr.on("data", (chunk) => (stderr += chunk));
             const timer = setTimeout(() => {
