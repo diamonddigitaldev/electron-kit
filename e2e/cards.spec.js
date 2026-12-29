@@ -161,7 +161,7 @@ test("a long option in the route's select stops short of its arrow (#80)", async
         await draw(main, { status: { text: "Ready", tone: "ready" } });
         await showOption(main, "");
         const arrow = await inkOf(main, "#made select");
-        await showOption(main, "Example Drop (default), on a server whose name runs on well past the select");
+        await showOption(main, "Example Drop (Default), on a server whose name runs on well past the select");
         const text = await inkOf(main, "#made select", { textOnly: true });
         // The text is cut off a few pixels before the arrow starts, not under it.
         expect(arrow.right - arrow.left, `${shape}: the arrow alone`).toBeLessThan(16);

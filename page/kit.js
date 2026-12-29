@@ -40,7 +40,9 @@
 // time, and resolves with the answer; its batch form takes the answers as
 // choices, with Apply to All Remaining. kit.ui.dialog({ title, icon, body,
 // actions }) is a small form in the same modal, the app's own fields in it,
-// waiting its turn with the prompts, and resolves with the button pressed.
+// waiting its turn with the prompts, and resolves with the button pressed;
+// wide, focus and note give it room for a picture, a first focus and a line
+// beside its buttons. Toasts show over both.
 // kit.ui.progress(), kit.ui.actionBar() and kit.ui.dropZone() are the parts of
 // a section that works through a list of files: a bar (null is "not known"),
 // the bar under the list with its status line and its one primary action, and
@@ -525,6 +527,100 @@
             ?? document.body.appendChild(el("div", { className: "toast-host", attrs: { id: "toast-host", "aria-live": "polite" } }));
     }
 
+    /** How long a toast has to show, in ms, to count as read out by a screen reader. */
+    const TOAST_HEARD = 200;
+
+    /** Since when each toast has shown. */
+    const toastSince = new WeakMap();
+
+    /**
+     * The toasts waiting to show, while a dialog opens or closes over the page
+     * (null when none does). Nothing there can be read out for that moment, and
+     * a live region reads out only what's put in it while it can be.
+     * @type {HTMLElement[] | null}
+     */
+    let toastsWaiting = null;
+
+    /** Show a toast now, or once the dialog opening or closing has. */
+    function showToast(note) {
+        if (toastsWaiting) {
+            toastsWaiting.push(note);
+            return;
+        }
+        toastHost().append(note);
+        toastSince.set(note, performance.now());
+    }
+
+    /** Hold the toasts: one already read out stays, and isn't read again if it moves; one that can't have been waits. */
+    function holdToasts(host) {
+        toastsWaiting ??= [];
+        const late = [];
+        for (const note of [...host.children]) {
+            if (performance.now() - (toastSince.get(note) ?? 0) >= TOAST_HEARD) {
+                note.removeAttribute("role");
+                note.setAttribute("aria-live", "off");
+            } else {
+                note.remove();
+                // One dismissed already is done with.
+                if (!note.classList.contains("leaving")) late.push(note);
+            }
+        }
+        toastsWaiting.unshift(...late);
+    }
+
+    /** Show the toasts that waited, in the order they came. */
+    function releaseToasts() {
+        const waited = toastsWaiting ?? [];
+        toastsWaiting = null;
+        waited.forEach(showToast);
+    }
+
+    /**
+     * Show the toasts over a dialog while it's open. A modal dialog is drawn
+     * over everything outside it, which can't be pressed or read out
+     * meanwhile, so their host goes inside. It moves only while the dialog is
+     * still, since the dialog's transform would carry the toasts along: in
+     * once the dialog has opened, and back out as it starts to close.
+     * moveBefore() keeps a toast that's showing as it is, its timer and its
+     * animation with it.
+     * @param {HTMLDialogElement} dialog - Just opened.
+     * @returns {{ leave(): void, closed(): void }} leave() puts the host back
+     *   where it was, as the dialog starts to close; closed() once it has.
+     */
+    function toastsOver(dialog) {
+        const host = toastHost();
+        const home = host.parentNode;
+        const next = host.nextSibling;
+        let over = false;
+        let left = false;
+        holdToasts(host);
+        const opened = Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished));
+        // In case the animation doesn't end (a hidden page).
+        Promise.race([opened, new Promise((resolve) => setTimeout(resolve, 1000))]).then(() => {
+            if (left) return;
+            // A dialog the app took out of the page as it opened leaves the toasts where they are.
+            if (dialog.isConnected && host.isConnected) {
+                over = true;
+                dialog.moveBefore(host, null);
+            }
+            releaseToasts();
+        });
+        const leave = () => {
+            if (left) return;
+            left = true;
+            // The page stays out of reach until the dialog has closed.
+            holdToasts(host);
+            if (over && host.isConnected && home.isConnected) home.moveBefore(host, next?.parentNode === home ? next : null);
+        };
+        return {
+            leave,
+            closed() {
+                leave();
+                releaseToasts();
+            },
+        };
+    }
+
     /** The most rows a toast's detail list shows; a last row says how many more there are. */
     const TOAST_DETAIL_LIMIT = 50;
 
@@ -595,7 +691,7 @@
             body,
             close,
         ]);
-        toastHost().append(note);
+        showToast(note);
 
         let timer = null;
         let closed = false;
@@ -604,6 +700,8 @@
             closed = true;
             clearTimeout(timer);
             note.classList.add("leaving");
+            // One still waiting to show never does.
+            if (toastsWaiting) toastsWaiting = toastsWaiting.filter((waiting) => waiting !== note);
             const gone = () => note.remove();
             note.addEventListener("transitionend", gone, { once: true });
             // In case nothing transitions (reduced motion, a hidden page).
@@ -711,19 +809,23 @@
      * Escape and the close button answer cancel, and so does a click on the
      * backdrop where backdrop is true. Closing is what calls onClosed, with
      * the answer. A modal <dialog> gives the focus back to what had it once it
-     * closes, by itself.
+     * closes, by itself. focus() gives what the focus may start on, the first
+     * that takes it. Toasts show over the dialog while it's open.
      * @param {HTMLDialogElement} dialog
-     * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement, onClosed: (value: any) => void }} how
+     * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement[], onClosed: (value: any) => void }} how
      * @returns {(value: any) => void} answer
      */
     function showModal(dialog, { closeButton, cancel, backdrop, focus, onClosed }) {
         let answered = null;
         let fallback = null;
+        let toasts = null;
+        let pressedOutside = false;
 
         /** Answer, and close: faded out, then closed (closing is what resolves the dialog). */
         function answer(value) {
             if (answered !== null || !dialog.open) return;
             answered = { value };
+            toasts.leave();
             dialog.classList.add("leaving");
             const shut = () => {
                 dialog.removeEventListener("transitionend", faded);
@@ -743,17 +845,25 @@
             event.preventDefault();
             answer(cancel);
         };
-        const onBackdrop = (event) => {
-            if (event.target !== dialog) return;
+        const outside = (event) => {
+            if (event.target !== dialog) return false;
             const box = dialog.getBoundingClientRect();
-            const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-            if (!inside) answer(cancel);
+            return !(event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom);
+        };
+        const onPress = (event) => {
+            pressedOutside = outside(event);
+        };
+        // Pressed and let go there: a drag that ends on the backdrop, such as one selecting a toast's text, is no answer.
+        const onBackdrop = (event) => {
+            if (pressedOutside && outside(event)) answer(cancel);
         };
         const onCloseButton = () => answer(cancel);
         function onClose() {
             // Not left to close the next dialog, which may open in this one's place at once.
             clearTimeout(fallback);
+            toasts.closed();
             dialog.removeEventListener("cancel", onCancel);
+            dialog.removeEventListener("pointerdown", onPress);
             dialog.removeEventListener("click", onBackdrop);
             dialog.removeEventListener("close", onClose);
             closeButton.removeEventListener("click", onCloseButton);
@@ -761,12 +871,22 @@
             onClosed(answered ? answered.value : cancel);
         }
         dialog.addEventListener("cancel", onCancel);
-        if (backdrop) dialog.addEventListener("click", onBackdrop);
+        if (backdrop) {
+            dialog.addEventListener("pointerdown", onPress);
+            dialog.addEventListener("click", onBackdrop);
+        }
         dialog.addEventListener("close", onClose);
         closeButton.addEventListener("click", onCloseButton);
 
         dialog.showModal();
-        focus().focus();
+        toasts = toastsOver(dialog);
+        // One that's hidden, disabled or can't take the focus is passed over.
+        for (const control of focus()) {
+            const before = document.activeElement;
+            control.focus();
+            // Taken, or sent on elsewhere by the app.
+            if (document.activeElement === control || document.activeElement !== before) break;
+        }
         return answer;
     }
 
@@ -801,8 +921,14 @@
                 closeButton,
                 cancel: prompt.cancel,
                 backdrop: true,
-                focus: () => buttons.find(([value]) => value === prompt.focus)[1],
-                onClosed: (value) => resolve(prompt.batch ? { choice: value, all: all.checked } : value),
+                focus: () => [buttons.find(([value]) => value === prompt.focus)[1]],
+                onClosed: (value) => {
+                    const reply = prompt.batch ? { choice: value, all: all.checked } : value;
+                    // It's off the screen, and the next prompt fills it again: nothing it said stays in the page.
+                    for (const part of [title, body, detail, allLabel]) part.textContent = "";
+                    footer.replaceChildren();
+                    resolve(reply);
+                },
             });
         });
     }
@@ -850,7 +976,7 @@
     // -- Dialog ------------------------------------------------------------------
 
     /** What kit.ui.dialog() takes, and what each of its actions takes. */
-    const DIALOG_OPTIONS = ["title", "icon", "body", "actions"];
+    const DIALOG_OPTIONS = ["title", "icon", "body", "actions", "wide", "focus", "note"];
     const DIALOG_ACTION = ["label", "value", "variant", "cancel", "close"];
 
     /** Each form dialog's number, for its title's id. */
@@ -864,11 +990,16 @@
         if (options === null || typeof options !== "object") fail("it takes { title, icon, body, actions }.");
         const extra = Object.keys(options).find((key) => !DIALOG_OPTIONS.includes(key));
         if (extra !== undefined) fail(`it has no option "${extra}".`);
-        const { title, icon: glyph, body, actions } = options;
+        const { title, icon: glyph, body, actions, wide = false, focus = null, note = null } = options;
         if (typeof title !== "string" || title === "") fail("title must be the dialog's name, in Title Case.");
         if (typeof glyph !== "string" || glyph === "") fail("icon must be a Material Icons Round glyph.");
         const parts = Array.isArray(body) ? body : [body];
         if (parts.length === 0 || !parts.every((part) => part instanceof Element)) fail("body must be the app's own elements: an element, or a list of them.");
+        if (typeof wide !== "boolean") fail("wide must be true or false.");
+        if (focus !== null && typeof focus !== "function" && !(focus instanceof HTMLElement && parts.some((part) => part.contains(focus)))) {
+            fail("focus must be an element in the body, or a function returning one of the dialog's.");
+        }
+        if (note !== null && typeof note !== "string") fail("note must be text, or left out.");
         if (!Array.isArray(actions) || actions.length === 0) fail("actions must be a list of one or more { label, value, variant }.");
         const values = new Map();
         const checked = actions.map((action, i) => {
@@ -888,7 +1019,7 @@
         });
         if (checked.filter((action) => action.cancel).length > 1) fail("only one action can be the cancel action.");
         if (checked.filter((action) => action.variant === "primary").length > 1) fail("only one action can be primary.");
-        return { title, glyph, body: parts, actions: checked };
+        return { title, glyph, body: parts, actions: checked, wide, focus, note };
     }
 
     /** Whether Enter in a control presses the primary button: a field typed in on one line. */
@@ -926,7 +1057,13 @@
      * last), and goes back to what had it on close. It waits its turn with
      * the kit's prompts: one prompt or form at a time. It's in the page only
      * while it shows.
-     * @returns {{ element: HTMLDialogElement, action(value: any): HTMLButtonElement, close(value: any): void, closed: Promise<any> }}
+     *
+     * wide: true makes room for a picture: 960px, or the --dialog-width the
+     * app's CSS gives the element, within the window. focus is what the focus
+     * starts on instead, an element in the body, or a function returning one
+     * (an action's button, say). note is a short line at the left of the
+     * buttons, read out as note.set(text, { wrong }) changes it.
+     * @returns {{ element: HTMLDialogElement, note: { element: HTMLElement, set(text: string, how?: { wrong?: boolean }): void } | null, action(value: any): HTMLButtonElement, close(value: any): void, closed: Promise<any> }}
      */
     function dialog(options) {
         const form = formOf(options);
@@ -937,13 +1074,15 @@
             if (close) button.addEventListener("click", () => answer?.(value));
             return [value, button];
         }));
-        const element = el("dialog", { className: "kit-dialog kit-form-dialog", attrs: { "aria-modal": "true", "aria-labelledby": titleId } }, [
+        const noteLine = form.note === null ? null
+            : el("div", { className: "kit-dialog-note", text: form.note, attrs: { id: titleId.replace("title", "note"), role: "status" } });
+        const element = el("dialog", { className: `kit-dialog kit-form-dialog${form.wide ? " kit-dialog-wide" : ""}`, attrs: { "aria-modal": "true", "aria-labelledby": titleId } }, [
             el("div", { className: "kit-dialog-header" }, [
                 el("h2", { className: "kit-dialog-title" }, [icon(form.glyph, "kit-dialog-icon"), el("span", { text: form.title, attrs: { id: titleId } })]),
                 closeButton,
             ]),
             el("div", { className: "kit-dialog-body" }, form.body),
-            el("div", { className: "kit-dialog-footer" }, [...buttons.values()]),
+            el("div", { className: "kit-dialog-footer" }, [noteLine, ...buttons.values()]),
         ]);
         const cancel = form.actions.find((action) => action.cancel)?.value ?? false;
         const primary = buttons.get(form.actions.find((action) => action.variant === "primary")?.value);
@@ -956,6 +1095,8 @@
 
         /** Its answer while it shows; null before and after. */
         let answer = null;
+        /** The app's close(), called while it was still being shown. */
+        let early = null;
         let finished = false;
         let resolve;
         const closed = new Promise((done) => {
@@ -973,23 +1114,45 @@
             // Closed by the app before its turn: it never shows.
             if (finished) return;
             document.body.append(element);
-            const visible = (control) => !control.disabled && control.getClientRects().length > 0;
+            /** What the app asked for. Its mistake mustn't leave a form that can't be answered. */
+            const asked = () => {
+                try {
+                    const wanted = typeof form.focus === "function" ? form.focus() : form.focus;
+                    return wanted instanceof HTMLElement && element.contains(wanted) ? [wanted] : [];
+                } catch (err) {
+                    console.error("kit.ui.dialog(): focus threw:", err);
+                    return [];
+                }
+            };
             answer = showModal(element, {
                 closeButton,
                 cancel,
                 backdrop: false,
-                focus: () => [...element.querySelector(".kit-dialog-body").querySelectorAll(FIELDS)].find(visible)
-                    ?? (primary && !primary.disabled ? primary : null)
-                    ?? [...buttons.values()].reverse().find((button) => !button.disabled)
-                    ?? closeButton,
+                focus: () => [
+                    ...asked(),
+                    ...element.querySelector(".kit-dialog-body").querySelectorAll(FIELDS),
+                    ...(primary ? [primary] : []),
+                    ...[...buttons.values()].reverse(),
+                    closeButton,
+                ],
                 onClosed: finish,
             });
+            if (early) answer(early.value);
             return closed;
         });
         prompts = shown.then(() => {}, () => {});
 
         return {
             element,
+            /** The line beside the buttons, or null. set() changes what it says, wrong in the danger colour. */
+            note: noteLine && {
+                element: noteLine,
+                set(text, { wrong = false } = {}) {
+                    if (typeof text !== "string") throw new Error("kit.ui.dialog(): note.set() takes text.");
+                    if (noteLine.textContent !== text) noteLine.textContent = text;
+                    noteLine.classList.toggle("text-danger-emphasis", wrong);
+                },
+            },
             /** The button of the action with this value, for the app to turn on and off, or to hear. */
             action(value) {
                 if (!buttons.has(value)) throw new Error("kit.ui.dialog(): action() takes one of the actions' values.");
@@ -999,6 +1162,7 @@
             close(value) {
                 if (value === undefined) throw new Error("kit.ui.dialog(): close() takes the value dialog.closed resolves with.");
                 if (answer) answer(value);
+                else if (element.isConnected) early ??= { value };
                 else finish(value);
             },
             closed,

@@ -35,6 +35,11 @@ first 50 and then says how many more there are. It scrolls past 12rem and takes 
 scroll. The button has `aria-expanded`, and the list isn't read out as it opens. A toast with an action stays
 until it's dismissed, unless it's given a `timeout`.
 
+Toasts show over an open prompt or form dialog too, in the same place, and can be pressed and read out there. The kit
+moves the host into the dialog once it has opened, and back as it starts to close. A toast that's already showing
+stays as it is, and isn't read out twice. One that comes while a dialog is opening or closing, or just before, shows once
+that's done.
+
 ## Prompts
 
 `kit.ui.confirm(options)` asks a question only the person can answer, in a modal over the page, and resolves
@@ -83,6 +88,8 @@ unticked each time). Each choice is `btn-secondary` unless it names its `variant
 `secondary`, `success`, `warning`, `danger`, `outline-secondary` or `outline-danger`). What the answers mean
 for the batch, such as a Cancel All ending the prompts still to come, is the app's. A mistake in the options
 throws before anything shows.
+
+A prompt's text can't be selected, and leaves the page once the prompt has closed.
 
 ## Form Dialogs
 
@@ -138,6 +145,25 @@ if (await dialog.closed) apply();
   });
   ```
 
+- **Room for a picture:** `wide: true` makes the dialog 960px wide, or as wide as the window allows. Where the width goes
+  by the picture's shape, set `--dialog-width` on `element` in the app's CSS. The dialog stays between 560px and the
+  window's width, whatever it's set to:
+
+  ```css
+  /* As wide as a 16:9 picture can be with 250px of controls and buttons under it. */
+  .frame-dialog { --dialog-width: calc((100vh - 250px) * 16 / 9 + 2rem); }
+  ```
+
+- **`focus`** is what the focus starts on instead of the first field: an element in the body, or a function returning one
+  of the dialog's, such as `() => dialog.action("check")`. If it can't take the focus as the dialog opens (it's
+  hidden or disabled), the focus starts where it would have.
+- **`note`** is a short line at the left of the buttons, level with them. It wraps to two even lines in a narrow dialog.
+  `dialog.note.set(text, { wrong: true })` changes it, in `text-danger-emphasis` while something is wrong, and a screen
+  reader reads the change. Give `""` to start with it empty. `dialog.note.element` is the line, whose `id` a field can
+  name in `aria-describedby`.
+- **Its text can't be selected**, bar what's in its fields. Chromium turns selection back on inside a modal dialog
+  whatever the page's own CSS says, so the kit turns it off again. Put `kit-selectable` on anything worth copying,
+  such as a path or an error.
 - **One at a time, with the prompts:** a form opened while a prompt or another form shows waits its turn, and a
   prompt asked while a form shows waits for it, either way round. A form closed by the app before its turn never
   shows; its `closed` resolves at once.
