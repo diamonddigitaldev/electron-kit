@@ -79,6 +79,9 @@ with `stays()`, and call `update()` when that changes:
 stays: () => notifying > 0 || (process.platform === "linux" && uploads.some((upload) => upload.link)),
 ```
 
+If another of the app's windows is open as the work ends, only the hidden main window closes. macOS does the
+same, as an app stays there until it's quit.
+
 > [!IMPORTANT]
 > On Linux, text an app copied leaves the clipboard when the app quits. An app that copies something as its work
 > ends should stay in the tray there until it's opened or quit.
@@ -111,9 +114,6 @@ calling `update()`, or keep `stays()` true until it's shown, as the app may quit
 ```js
 kit.notify({ title: "3 Conversions Finished", body: "2 succeeded, 1 failed." });
 ```
-
-If another of the app's windows is open as the work ends, only the hidden main window closes. macOS does the
-same, as an app stays there until it's quit.
 
 ## Isolated Sessions
 

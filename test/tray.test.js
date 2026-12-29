@@ -376,11 +376,20 @@ test("with another window open, the end of the work closes the hidden main windo
     }
 });
 
-test("a hidden main window that refuses to close as the work ends keeps its icon, the way back to it", async () => {
-    const { win, now, electron, kit, trays } = await app({ closing: () => !(win?.isVisible() === false) });
+test("a hidden main window that refuses to close as the work ends is asked once, and keeps its icon, the way back to it", async () => {
+    let refused = 0;
+    const { win, now, electron, kit, trays } = await app({
+        closing: () => {
+            if (win.isVisible()) return true;
+            refused++;
+            return false;
+        },
+    });
     new electron.BrowserWindow({ show: true });
     win.closeNow();
     await now({ count: 0 });
+    await now({});
+    assert.equal(refused, 1);
     assert.equal(win.isDestroyed(), false);
     assert.equal(kit.tray.showing, true);
     click(trays[0], "Open Demo App");
@@ -390,16 +399,25 @@ test("a hidden main window that refuses to close as the work ends keeps its icon
 test("in the tray with no window, a second launch opens one, unless the launch is the app's own to handle", async () => {
     const loaded = loadMain();
     let opened = 0;
-    const kit = loaded.main.start({ files: { except: ["--upload"] }, tray: { icon: ICON, status: () => GOING, open: () => opened++ } });
+    const work = { ...GOING, count: 0 };
+    const kit = loaded.main.start({ files: { except: ["--upload"] }, tray: { icon: ICON, status: () => work, stays: () => true, open: () => opened++ } });
     await kit.ready;
     const launch = (...argv) => loaded.electron.app.emit("second-instance", {}, [process.execPath, ...argv]);
     launch();
-    assert.equal(opened, 0, "not in the tray: the app is still starting, or quitting");
+    assert.equal(opened, 0, "nothing going and not in the tray: the app is still starting, or quitting");
     kit.tray.show();
     launch("--upload");
     assert.equal(opened, 0);
     launch();
     assert.equal(opened, 1);
+    kit.tray.hide();
+    work.count = 1;
+    launch();
+    assert.equal(opened, 2, "work going on with no icon, as after a quit another window refused");
+    loaded.electron.app.emit("before-quit", preventable());
+    await turn();
+    launch();
+    assert.equal(opened, 2, "quitting");
 });
 
 test("a main window made already showing takes the icon away", async () => {

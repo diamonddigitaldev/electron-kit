@@ -169,6 +169,8 @@ function createTray({ options, name, main, reopen, log }) {
     /** In the tray with nothing left going, and nothing to stay for: quit, as the app would have when its window closed. */
     function settle() {
         if (!icon || asked || status().count > 0 || options.stays?.()) return;
+        // Asked once: a window that refuses isn't asked again at every update.
+        asked = true;
         const win = main();
         const others = BrowserWindow.getAllWindows().some((other) => other !== win && !other.isDestroyed() && other.isVisible());
         if (others || process.platform === "darwin") {
@@ -182,8 +184,12 @@ function createTray({ options, name, main, reopen, log }) {
             return;
         }
         log?.info("Nothing is left going in the tray: Quitting.");
-        asked = true;
         app.quit();
+    }
+
+    /** A second launch found no main window: in the tray, or with work going on unseen, it opens one. */
+    function launchedAgain() {
+        if (options && !quitting && (icon || status().count > 0)) open();
     }
 
     const settleSoon = () => setImmediate(settle);
@@ -250,6 +256,7 @@ function createTray({ options, name, main, reopen, log }) {
         mainCreated,
         listen,
         open,
+        launchedAgain,
         notify,
         settleSoon,
         /** The app's work changed: the icon says so, and the app quits if it's in the tray with nothing left. */

@@ -145,13 +145,13 @@ test("a quit that another window refuses leaves the tray working, and the demo q
     await demo.app.evaluate(({ app, BrowserWindow }) => {
         const other = new BrowserWindow({ show: false });
         other.once("close", (event) => event.preventDefault());
-        // The main window is made again if the quit closed it before the other refused.
         app.quit();
     });
-    await expect.poll(() => demo.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBeGreaterThan(0);
-    // Opening the demo again is how a person gets a window back, whichever order they closed in.
-    await demo.app.evaluate(() => globalThis.demoKit.windows.main() ?? globalThis.demoKit.tray.show());
-    await demo.app.evaluate(() => globalThis.demoKit.windows.main()?.close());
+    // The quit closed the main window before it was refused. Opening the demo again brings one back.
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: null, showing: false });
+    expect(await demo.launchSecond([])).toBe(0);
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: true });
+    await closeWindow(demo);
     await expect.poll(() => facts(demo)).toMatchObject({ showing: true });
     const exit = exitOf(demo);
     await finishWork(demo).catch(() => {});
