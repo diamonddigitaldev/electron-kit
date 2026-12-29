@@ -110,6 +110,9 @@ test("a toast that comes as a dialog opens is read out once it's in reach, and s
         window.toasts.push(window.kit.ui.toast("Closing.", { timeout: 0 }));
         window.form.close(true);
     });
+    // Once it has closed, not once it isn't open: Chromium sends a dialog's close event about a frame after its open
+    // attribute goes, and the toasts show on that event.
+    await main.evaluate(() => window.form.closed);
     await expect(main.locator("dialog[open]")).toHaveCount(0);
     expect(await hostIn(main)).toBe("page");
     expect(await spoken(main, 0)).toEqual([null, "off", "polite"]);
