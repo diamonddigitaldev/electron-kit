@@ -81,6 +81,16 @@ test("a control in the header does its own thing; a click that ends a selection 
     expect(await main.evaluate(() => window.pressed)).toBe(1);
     expect(await toggles(main)).toEqual([]);
 
+    // Busy, so disabled: a press on it still isn't one on the bar.
+    await card.getByRole("button", { name: "Copy" }).evaluate((button) => {
+        button.className = "btn btn-sm btn-secondary";
+        window.kit.ui.busy(button, "Copying…");
+    });
+    const busy = await card.getByRole("button", { name: "Copying…" }).boundingBox();
+    await main.mouse.click(busy.x + busy.width / 2, busy.y + busy.height / 2);
+    await main.mouse.click(busy.x + 3, busy.y + 3);
+    expect(await toggles(main)).toEqual([]);
+
     const title = await card.locator(".kit-settings-card-title").boundingBox();
     const y = title.y + title.height / 2;
     await main.mouse.move(title.x + 2, y);
