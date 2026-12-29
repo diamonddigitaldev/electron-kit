@@ -93,6 +93,20 @@ test("the focus starts where the app asks, or where it would have if that can't 
         await expect(form).toHaveCount(0);
     }
 
+    // A field that sends the focus on keeps it there, and a form closed by its own focus closes, and answers.
+    await main.evaluate(() => {
+        const [first, second, third] = ["One", "Two", "Three"].map((name) => Object.assign(document.createElement("input"), { ariaLabel: name }));
+        first.addEventListener("focus", () => third.focus());
+        window.form = window.kit.ui.dialog({ title: "A Form", icon: "tune", body: [first, second, third], actions: [{ label: "Done", value: true }] });
+    });
+    await expect(main.getByRole("textbox", { name: "Three" })).toBeFocused();
+    await main.evaluate(() => window.form.close(true));
+    expect(await main.evaluate(() => {
+        const form = window.kit.ui.dialog({ title: "A Form", icon: "tune", body: document.createElement("p"), actions: [{ label: "Done", value: true }], focus: () => form.close("early") });
+        return form.closed;
+    })).toBe("early");
+    await expect(main.locator("dialog[open]")).toHaveCount(0);
+
     // The demo's starts on the slider, not the time before it, so the arrows work at once. The ring shows for the keyboard only.
     for (const keyboard of [false, true]) {
         const dialog = await chooseFrame(main, keyboard);

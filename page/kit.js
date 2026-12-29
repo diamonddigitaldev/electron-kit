@@ -527,36 +527,51 @@
             ?? document.body.appendChild(el("div", { className: "toast-host", attrs: { id: "toast-host", "aria-live": "polite" } }));
     }
 
-    /** How long a toast has to be in a screen reader's reach, in ms, to count as read out. */
+    /** How long a toast has to show, in ms, to count as read out by a screen reader. */
     const TOAST_HEARD = 200;
 
-    /** Since when each toast has been in reach. One that isn't here hasn't been, or not for long enough. */
+    /** Since when each toast has shown. */
     const toastSince = new WeakMap();
 
-    /** Whether the toasts are in reach now: not while a dialog opens or closes over them. */
-    let toastsInReach = true;
+    /**
+     * The toasts waiting to show, while a dialog opens or closes over the page
+     * (null when none does). Nothing there can be read out for that moment, and
+     * a live region reads out only what's put in it while it can be.
+     * @type {HTMLElement[] | null}
+     */
+    let toastsWaiting = null;
 
-    /** The toasts go out of reach: one already read out isn't to be read again, and one that wasn't starts afresh. */
-    function toastsLeaveReach(host) {
-        toastsInReach = false;
-        for (const note of host.children) {
-            if (performance.now() - toastSince.get(note) >= TOAST_HEARD) {
+    /** Show a toast now, or once the dialog opening or closing has. */
+    function showToast(note) {
+        if (toastsWaiting) {
+            toastsWaiting.push(note);
+            return;
+        }
+        toastHost().append(note);
+        toastSince.set(note, performance.now());
+    }
+
+    /** Hold the toasts: one already read out stays, and isn't read again if it moves; one that can't have been waits. */
+    function holdToasts(host) {
+        toastsWaiting ??= [];
+        const late = [];
+        for (const note of [...host.children]) {
+            if (performance.now() - (toastSince.get(note) ?? 0) >= TOAST_HEARD) {
                 note.removeAttribute("role");
                 note.setAttribute("aria-live", "off");
             } else {
-                toastSince.delete(note);
+                note.remove();
+                late.push(note);
             }
         }
+        toastsWaiting.unshift(...late);
     }
 
-    /** The toasts are in reach again. One moved as it comes in reach is read out, unless it was before. */
-    function toastsReturn(host, { moved }) {
-        toastsInReach = true;
-        for (const note of [...host.children].filter((note) => !toastSince.has(note))) {
-            // The newest, so putting each last in turn keeps their order.
-            if (!moved) host.moveBefore(note, null);
-            toastSince.set(note, performance.now());
-        }
+    /** Show the toasts that waited, in the order they came. */
+    function releaseToasts() {
+        const waited = toastsWaiting ?? [];
+        toastsWaiting = null;
+        waited.forEach(showToast);
     }
 
     /**
@@ -577,25 +592,27 @@
         const next = host.nextSibling;
         let over = false;
         let left = false;
-        toastsLeaveReach(host);
-        Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(() => {
+        holdToasts(host);
+        const opened = Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished));
+        // In case the animation doesn't end (a hidden page).
+        Promise.race([opened, new Promise((resolve) => setTimeout(resolve, 1000))]).then(() => {
             if (left || !dialog.isConnected || !host.isConnected) return;
             over = true;
             dialog.moveBefore(host, null);
-            toastsReturn(host, { moved: true });
+            releaseToasts();
         });
         const leave = () => {
             if (left) return;
             left = true;
             // The page stays out of reach until the dialog has closed.
-            toastsLeaveReach(host);
+            holdToasts(host);
             if (over && host.isConnected && home.isConnected) home.moveBefore(host, next?.parentNode === home ? next : null);
         };
         return {
             leave,
             closed() {
                 leave();
-                toastsReturn(host, { moved: false });
+                releaseToasts();
             },
         };
     }
@@ -670,8 +687,7 @@
             body,
             close,
         ]);
-        toastHost().append(note);
-        if (toastsInReach) toastSince.set(note, performance.now());
+        showToast(note);
 
         let timer = null;
         let closed = false;
@@ -680,6 +696,8 @@
             closed = true;
             clearTimeout(timer);
             note.classList.add("leaving");
+            // One still waiting to show never does.
+            if (toastsWaiting) toastsWaiting = toastsWaiting.filter((waiting) => waiting !== note);
             const gone = () => note.remove();
             note.addEventListener("transitionend", gone, { once: true });
             // In case nothing transitions (reduced motion, a hidden page).
@@ -860,8 +878,10 @@
         toasts = toastsOver(dialog);
         // One that's hidden, disabled or can't take the focus is passed over.
         for (const control of focus()) {
+            const before = document.activeElement;
             control.focus();
-            if (document.activeElement === control) break;
+            // Taken, or sent on elsewhere by the app.
+            if (document.activeElement === control || document.activeElement !== before) break;
         }
         return answer;
     }
@@ -1071,6 +1091,8 @@
 
         /** Its answer while it shows; null before and after. */
         let answer = null;
+        /** The app's close(), called while it was still being shown. */
+        let early = null;
         let finished = false;
         let resolve;
         const closed = new Promise((done) => {
@@ -1111,6 +1133,7 @@
                 ],
                 onClosed: finish,
             });
+            if (early) answer(early.value);
             return closed;
         });
         prompts = shown.then(() => {}, () => {});
@@ -1135,6 +1158,7 @@
             close(value) {
                 if (value === undefined) throw new Error("kit.ui.dialog(): close() takes the value dialog.closed resolves with.");
                 if (answer) answer(value);
+                else if (element.isConnected) early ??= { value };
                 else finish(value);
             },
             closed,
