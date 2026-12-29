@@ -77,7 +77,7 @@ function routeSelect(name, options, value) {
 }
 
 const FORMATS = [["", "Choose format…"], ["mp4", "MP4"], ["webm", "WebM"], ["gif", "GIF"], ["png", "PNG Frames"], ["mp3", "MP3"], ["webp", "WebP"]];
-const SERVERS = [["drop", "Example Drop (default)"], ["family", "Family Files"], ["nas", "NAS"]];
+const SERVERS = [["drop", "Example Drop (Default)"], ["family", "Family Files"], ["nas", "NAS"]];
 const FOLDERS = [["downloads", "Downloads"], ["videos", "Videos"]];
 
 /** What the demo's buttons say they'd do, in a toast. */
@@ -106,7 +106,7 @@ function conversion(spec) {
     const card = window.kit.ui.card({
         icon: spec.icon,
         name: spec.name,
-        onConfigure: says("Advanced Options open here."),
+        onConfigure: spec.seconds ? () => chooseFrame(item) : says("Advanced Options open here."),
         onRemove: () => queue.remove(card),
         route: { from: spec.from, control: select },
     });
@@ -225,7 +225,7 @@ function fillQueue() {
         }
     }, { view: "queue" });
     for (const card of [
-        conversion({ icon: "movie", name: "clip.mp4", from: "MP4", target: "png", meta: "1920×1080 · 2:14 · 48 MB", settings: "Every 2nd Frame", output: "Writes about 2,010 images", state: "ready" }),
+        conversion({ icon: "movie", name: "clip.mp4", from: "MP4", target: "png", meta: "1920×1080 · 2:14 · 48 MB", seconds: 134, settings: "Every 2nd Frame", output: "Writes about 2,010 images", state: "ready" }),
         transfer({ icon: "upload_file", name: "site-backup.tar", server: "family", meta: "3.1 GB", state: "paused", percent: 35 }),
         conversion({ icon: "movie", name: "talk.mov", from: "MOV", target: "mp4", meta: "3840×2160 · 41:07 · 6.2 GB", settings: "H.265 · CRF 26", state: "running", percent: 62 }),
         transfer({ icon: "upload_file", name: "quarterly-report.pdf", server: "drop", meta: "2.4 MB", state: "done", link: "https://drop.example.com/f5aa7a2f-c0de" }),
@@ -347,6 +347,94 @@ async function openAdvanced(cards) {
         if (typeof item.settings !== "object") item.settings = optionsText(options);
         item.draw();
     }
+}
+
+// -- Choose a Frame -----------------------------------------------------------------
+//
+// kit.ui.dialog() with room for a picture (wide), as File Converter uses it: the
+// focus starts on the slider, not the time box before it, a line beside the
+// buttons says how to use it or what's wrong with a time typed, and a toast
+// shows over it. The picture is drawn by styles.css, the sun crossing it.
+
+/** The demo's videos have this many frames a second. */
+const FRAME_RATE = 25;
+
+/** "1:05.40", and back: null for anything else. */
+const timeText = (seconds) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(2).padStart(5, "0")}`;
+function timeOf(text) {
+    const [, minutes = "0", seconds] = /^(?:(\d+):)?(\d{1,2}(?:\.\d{1,2})?)$/.exec(text.trim()) ?? [];
+    return seconds === undefined || Number(seconds) >= 60 ? null : Number(minutes) * 60 + Number(seconds);
+}
+
+/** Choose one of a video's frames, by the slider or its time. */
+async function chooseFrame(item) {
+    const picture = document.createElement("div");
+    picture.className = "demo-frame";
+    picture.setAttribute("role", "img");
+    const time = document.createElement("input");
+    time.className = "form-control form-control-sm";
+    time.id = "frame-time";
+    const label = document.createElement("label");
+    label.className = "form-label mb-0";
+    label.htmlFor = time.id;
+    label.textContent = "Time";
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "btn btn-sm btn-secondary";
+    copy.textContent = "Copy Time";
+    copy.addEventListener("click", () => navigator.clipboard.writeText(time.value).then(() => window.kit.ui.toast("Time copied.", { type: "success" })));
+    const row = document.createElement("div");
+    row.className = "demo-frame-time";
+    row.append(label, time, copy);
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.className = "form-range";
+    slider.max = String(item.seconds * FRAME_RATE);
+    slider.setAttribute("aria-label", "Frame");
+    slider.value = String((item.frame ?? 8.4) * FRAME_RATE);
+
+    const dialog = window.kit.ui.dialog({
+        title: "Choose a Frame",
+        icon: "image",
+        wide: true,
+        focus: slider,
+        note: "",
+        body: [picture, row, slider],
+        actions: [
+            { label: "Cancel", value: false, cancel: true },
+            { label: "Use Frame", value: true, variant: "primary" },
+        ],
+    });
+    dialog.element.classList.add("demo-frame-dialog");
+    time.setAttribute("aria-describedby", dialog.note.element.id);
+
+    /** Draw the frame the slider is on. */
+    function draw() {
+        const at = Number(slider.value) / FRAME_RATE;
+        picture.style.setProperty("--at", String(at / item.seconds));
+        picture.setAttribute("aria-label", `${item.name} at ${timeText(at)}`);
+        slider.setAttribute("aria-valuetext", timeText(at));
+        time.value = timeText(at);
+        check();
+    }
+    function check() {
+        const at = timeOf(time.value);
+        const wrong = at === null || at > item.seconds;
+        dialog.note.set(wrong ? `Enter a time up to ${timeText(item.seconds)}.` : "The arrow keys move one frame at a time.", { wrong });
+        dialog.action(true).disabled = wrong;
+        return wrong ? null : at;
+    }
+    slider.addEventListener("input", draw);
+    time.addEventListener("input", check);
+    time.addEventListener("change", () => {
+        const at = check();
+        if (at === null) return;
+        slider.value = String(Math.round(at * FRAME_RATE));
+        draw();
+    });
+    draw();
+
+    if (await dialog.closed) item.frame = Number(slider.value) / FRAME_RATE;
 }
 
 /** The Controls' stepped slider: how many files are worked on at once. */
