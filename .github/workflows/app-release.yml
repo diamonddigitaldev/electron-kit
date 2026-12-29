@@ -108,8 +108,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    env:
-      PLATFORM: windows
     outputs:
       files: ${{ steps.files.outputs.files }}
     defaults: &build-defaults
@@ -162,13 +160,15 @@ jobs:
 
       - name: Check the files a release attaches
         id: files
+        env:
+          PLATFORM: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
         run: node "$RUNNER_TEMP/app-release/files.mjs" "$PLATFORM" "$RUNNER_TEMP/release-files"
 
       - name: Hand the files on
         if: needs.check.outputs.dry-run == 'false' || inputs.keep-files
         uses: actions/upload-artifact@v7
         with:
-          name: app-release-${{ env.PLATFORM }}
+          name: app-release-${{ runner.os == 'Windows' && 'windows' || 'linux' }}
           path: ${{ runner.temp }}/release-files
           if-no-files-found: error
           compression-level: 0
@@ -182,8 +182,6 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-    env:
-      PLATFORM: linux
     outputs:
       files: ${{ steps.files.outputs.files }}
     defaults: *build-defaults
