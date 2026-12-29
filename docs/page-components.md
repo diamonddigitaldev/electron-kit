@@ -610,8 +610,8 @@ titles:
 - **After a colon, the next word is capitalised:** "Queued: Starts when one of the 3 running finishes.",
   "Failed: The server closed the connection."
 - **Items between bullets (` · `) are Title Case, unless an item is a sentence:** "3 Files Converted · 1 Failed"
-  (`summarise()`), "1 Paused · 2 Ready", "Uploaded · End-to-End Encrypted", "Uploading 81% · File 32 of 38". Short
-  words after an item's first stay small ("to", "of", "the"). Two things a status line would join with a comma
-  are bullet-separated items instead.
+  (`summarise()`), "1 Paused · 2 Ready", "Uploaded · End-to-End Encrypted",
+  "Uploading · 81% Complete · File 32 of 38". Short words after an item's first stay small ("to", "of", "the"). Two
+  things a status line would join with a comma are bullet-separated items instead.
 - **A name or an address is never recased**, wherever it stands: a file's name (`IMG_2041.jpg and 37 More`), a
   server's address, an app's name.

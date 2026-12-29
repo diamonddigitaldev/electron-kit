@@ -451,7 +451,7 @@ test("the demo's Advanced Options: an upload's options, Apply off while a value 
     await downloads.press("Enter");
     await expect(dialog).toHaveCount(0);
     // Its warning stays on its line; the focus is back on Advanced Options.
-    await expect(ready.locator(".kit-card-settings")).toHaveText("Not encrypted: This server is plain HTTP.");
+    await expect(ready.locator(".kit-card-settings")).toHaveText("Not Encrypted · Plain HTTP");
     await expect(ready.getByRole("button", { name: "Advanced Options" })).toBeFocused();
 
     // An upload with no warning shows what's set on it: receipts.csv, cancelled, then tried again.
@@ -477,7 +477,7 @@ test("the demo's Advanced Options: an upload's options, Apply off while a value 
     await dialog.getByRole("button", { name: "Apply" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(card.locator(".kit-card-settings")).toHaveText("2 Days · 1 Download");
-    await expect(ready.locator(".kit-card-settings")).toHaveText("Not encrypted: This server is plain HTTP.");
+    await expect(ready.locator(".kit-card-settings")).toHaveText("Not Encrypted · Plain HTTP");
 
     // With no upload waiting in the selection, it says so.
     await main.keyboard.press("Escape");
