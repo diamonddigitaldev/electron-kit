@@ -96,8 +96,9 @@ and carries on.
 
 ## If a Release Fails
 
-- **Before anything was attached:** choose "Re-run failed jobs". If the app itself needs a fix, delete the
-  release and its tag, then release again.
+- **The pre-release box was wrong:** change it on the release, then choose "Re-run failed jobs".
+- **The tag was wrong, or the app needs a fix:** delete the release and its tag, then release again.
+- **Something else failed before anything was attached:** choose "Re-run failed jobs".
 - **While attaching:** choose "Re-run failed jobs" within 7 days. It keeps the files already there and attaches
   the rest.
 - **"The release already has different files":** every build is different, so a full re-run can't finish an

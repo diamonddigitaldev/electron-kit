@@ -26,14 +26,14 @@ function temp(t) {
 
 // --- check.mjs
 
-const published = { event: "release", action: "published", dryRun: false, tag: VERSION, prerelease: "true", version: VERSION };
+const published = { event: "release", action: "published", dryRun: false, tag: VERSION, prerelease: true, version: VERSION };
 
 test("only a published release attaches files, and dry-run stops that too", async () => {
     const { checkRelease } = await script("check");
     assert.deepEqual(checkRelease(published), { dryRun: false, tag: VERSION, prerelease: true, problems: [] });
     assert.equal(checkRelease({ ...published, dryRun: true }).dryRun, true);
     for (const event of ["workflow_dispatch", "push", "pull_request", "schedule", ""]) {
-        assert.deepEqual(checkRelease({ event, action: "", dryRun: false, tag: "", prerelease: "", version: "2.0.0" }), { dryRun: true, tag: "2.0.0", prerelease: false, problems: [] }, event);
+        assert.deepEqual(checkRelease({ event, action: "", dryRun: false, tag: "", prerelease: undefined, version: "2.0.0" }), { dryRun: true, tag: "2.0.0", prerelease: false, problems: [] }, event);
     }
 });
 
@@ -41,8 +41,9 @@ test("a release that doesn't match its version is refused", async () => {
     const { checkRelease } = await script("check");
     const problems = (change) => checkRelease({ ...published, ...change }).problems;
     assert.match(problems({ tag: "v2.0.0-beta.1" })[0], /must be package\.json's version/);
-    assert.match(problems({ prerelease: "false" })[0], /must be a pre-release/);
+    assert.match(problems({ prerelease: false })[0], /must be a pre-release/);
     assert.match(problems({ version: "2.0.0", tag: "2.0.0" })[0], /mustn't be a pre-release/);
+    assert.match(problems({ prerelease: undefined })[0], /isn't there any more/);
     assert.match(problems({ action: "edited" })[0], /published only/);
     for (const version of [undefined, "2.0", "v2.0.0", "2.0.0+build", "2.0.0\nx"]) assert.match(problems({ version, tag: version })[0], /isn't one a release can have/);
 });
@@ -305,7 +306,7 @@ test("only the job that attaches can write, and only a published release runs it
     }
     assert.equal(jobs.attach.if, "github.event_name == 'release' && needs.check.outputs.dry-run == 'false'");
     assert.equal(jobs.list.if, "needs.check.outputs.dry-run == 'true'");
-    assert.deepEqual(jobs.attach.needs, ["check", "build"]);
+    assert.deepEqual(jobs.attach.needs, ["check", "build-windows", "build-linux"]);
 });
 
 test("the job that attaches runs none of the app's code", async () => {
@@ -320,13 +321,15 @@ test("the job that attaches runs none of the app's code", async () => {
 test("no step puts an expression a caller or release fills into a shell command, and no checkout keeps its token", async () => {
     const { jobs } = await workflow();
     for (const step of Object.values(jobs).flatMap((job) => job.steps)) {
-        assert.doesNotMatch(step.run ?? "", /\$\{\{\s*(inputs|github|needs)\b/, step.name);
+        assert.doesNotMatch(step.run ?? "", /\$\{\{[^}]*\b(inputs|github|needs)\b/, step.name);
         if (step.uses?.startsWith("actions/checkout@")) assert.equal(step.with["persist-credentials"], false);
     }
 });
 
 test("a dry run hands files on only when asked", async () => {
     const { jobs } = await workflow();
-    const upload = jobs.build.steps.find(({ uses }) => uses?.startsWith("actions/upload-artifact@"));
-    assert.equal(upload.if, "needs.check.outputs.dry-run == 'false' || inputs.keep-files");
+    for (const job of [jobs["build-windows"], jobs["build-linux"]]) {
+        const upload = job.steps.find(({ uses }) => uses?.startsWith("actions/upload-artifact@"));
+        assert.equal(upload.if, "needs.check.outputs.dry-run == 'false' || inputs.keep-files");
+    }
 });

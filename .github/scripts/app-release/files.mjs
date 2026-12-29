@@ -10,7 +10,7 @@
 // - The packaged app must look for updates in this repository's releases.
 //
 // It copies the files to the folder, and writes their names, sizes and SHA-256s
-// to GITHUB_OUTPUT as JSON, in an output named for the platform.
+// to GITHUB_OUTPUT as JSON, in the output "files".
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -148,7 +148,7 @@ function main([platform, folder], env) {
     console.log(`\n${update}:\n${fs.readFileSync(path.join("dist", update), "utf8")}`);
     fs.mkdirSync(folder, { recursive: true });
     for (const { name } of files) fs.copyFileSync(path.join("dist", name), path.join(folder, name));
-    fs.appendFileSync(env.GITHUB_OUTPUT, `${platform}=${JSON.stringify(files.map(({ name, size, sha256 }) => ({ name, size, sha256 })))}\n`);
+    fs.appendFileSync(env.GITHUB_OUTPUT, `files=${JSON.stringify(files.map(({ name, size, sha256 }) => ({ name, size, sha256 })))}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) main(process.argv.slice(2), process.env);

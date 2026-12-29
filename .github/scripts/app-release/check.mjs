@@ -16,7 +16,8 @@ const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 /**
  * What the run is, and what's wrong with its release.
- * @param {{ event: string, action: string, dryRun: boolean, tag: string, prerelease: string, version: string }} run
+ * @param {{ event: string, action: string, dryRun: boolean, tag: string, prerelease: boolean | undefined, version: string }} run
+ * prerelease is the release's flag now, or undefined if the release is gone.
  * @returns {{ dryRun: boolean, tag: string, prerelease: boolean, problems: string[] }}
  */
 export function checkRelease({ event, action, dryRun, tag, prerelease, version }) {
@@ -29,11 +30,13 @@ export function checkRelease({ event, action, dryRun, tag, prerelease, version }
 
     // A release event of another kind would build again and find the files there.
     if (action !== "published") problems.push(`The release was ${action}. Run this workflow on published only.`);
-    if (tag !== version) problems.push(`The release's tag, ${tag}, must be package.json's version, ${version}.`);
-    if ((prerelease === "true") !== expected) {
-        problems.push(expected
+    if (tag !== version) problems.push(`The release's tag, ${tag}, must be package.json's version, ${version}. Delete the release and its tag, then release again.`);
+    if (prerelease === undefined) {
+        problems.push("The release isn't there any more.");
+    } else if (prerelease !== expected) {
+        problems.push(`${expected
             ? `${version} has a pre-release part, so the release must be a pre-release.`
-            : `${version} has no pre-release part, so the release mustn't be a pre-release.`);
+            : `${version} has no pre-release part, so the release mustn't be a pre-release.`} Change it on the release, then run this again.`);
     }
     return { dryRun, tag, prerelease: expected, problems };
 }
@@ -67,12 +70,14 @@ function ghApi(apiPath) {
 
 function main(env) {
     const { version } = JSON.parse(fs.readFileSync(path.join(env.APP_DIRECTORY, "package.json"), "utf8"));
+    const event = env.GITHUB_EVENT_NAME;
     const release = checkRelease({
-        event: env.GITHUB_EVENT_NAME,
+        event,
         action: env.EVENT_ACTION,
         dryRun: env.DRY_RUN === "true",
         tag: env.RELEASE_TAG,
-        prerelease: env.RELEASE_PRERELEASE,
+        // As it is now: a run that's run again still has the event it began with.
+        prerelease: event === "release" ? ghApi(`repos/${env.GITHUB_REPOSITORY}/releases/${env.RELEASE_ID}`)?.prerelease : undefined,
         version,
     });
     if (release.problems.length === 0) {

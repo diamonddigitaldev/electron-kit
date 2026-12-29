@@ -94,36 +94,29 @@ jobs:
           BRANCHES: ${{ inputs.branches }}
           DRY_RUN: ${{ inputs.dry-run }}
           EVENT_ACTION: ${{ github.event.action }}
+          RELEASE_ID: ${{ github.event.release.id }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
-          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
         run: node "$RUNNER_TEMP/app-release/check.mjs"
 
   # The app's build. No step here is given a token, and nothing is cached: a
-  # cache could bring in what another workflow left there.
-  build:
-    name: Build (${{ matrix.platform }})
+  # cache could bring in what another workflow left there. Two jobs, not a
+  # matrix: when only one is run again, the other keeps its output.
+  build-windows:
+    name: Build (Windows)
     needs: check
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows
-            os: windows-latest
-          - platform: linux
-            os: ubuntu-latest
-    # Each platform sets only its own.
+    env:
+      PLATFORM: windows
     outputs:
-      windows: ${{ steps.files.outputs.windows }}
-      linux: ${{ steps.files.outputs.linux }}
-    defaults:
+      files: ${{ steps.files.outputs.files }}
+    defaults: &build-defaults
       run:
         shell: bash
         working-directory: ${{ inputs.working-directory }}
-    steps:
+    steps: &build-steps
       - *checkout-app
       - *checkout-scripts
       - *move-scripts
@@ -169,33 +162,45 @@ jobs:
 
       - name: Check the files a release attaches
         id: files
-        env:
-          PLATFORM: ${{ matrix.platform }}
         run: node "$RUNNER_TEMP/app-release/files.mjs" "$PLATFORM" "$RUNNER_TEMP/release-files"
 
       - name: Hand the files on
         if: needs.check.outputs.dry-run == 'false' || inputs.keep-files
         uses: actions/upload-artifact@v7
         with:
-          name: app-release-${{ matrix.platform }}
+          name: app-release-${{ env.PLATFORM }}
           path: ${{ runner.temp }}/release-files
           if-no-files-found: error
           compression-level: 0
           overwrite: true
           retention-days: ${{ needs.check.outputs.dry-run == 'false' && 7 || 1 }}
 
+  build-linux:
+    name: Build (Linux)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      PLATFORM: linux
+    outputs:
+      files: ${{ steps.files.outputs.files }}
+    defaults: *build-defaults
+    steps: *build-steps
+
   # A dry run ends here, with a read-only token.
   list:
     name: Release files (not attached)
-    needs: [check, build]
+    needs: [check, build-windows, build-linux]
     if: needs.check.outputs.dry-run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     env: &files-env
-      WINDOWS_FILES: ${{ needs.build.outputs.windows }}
-      LINUX_FILES: ${{ needs.build.outputs.linux }}
+      WINDOWS_FILES: ${{ needs.build-windows.outputs.files }}
+      LINUX_FILES: ${{ needs.build-linux.outputs.files }}
     steps:
       - *checkout-scripts
       - *move-scripts
@@ -217,7 +222,7 @@ jobs:
   # repository, so the app's caller must grant contents: write.
   attach:
     name: Attach the files
-    needs: [check, build]
+    needs: [check, build-windows, build-linux]
     if: github.event_name == 'release' && needs.check.outputs.dry-run == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
