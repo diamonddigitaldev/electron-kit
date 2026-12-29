@@ -23,6 +23,16 @@ and Bootstrap's checkbox and switch labels, do this already. For the app's own:
 </button>
 ```
 
+An icon-only button takes `kit-icon-button` beside `btn`: it's square, as tall as the buttons next to it, with its icon
+in the middle. It works with `btn-sm`, in an input group and in the kit's cards. Name it with an `aria-label` and a
+`title`.
+
+```html
+<button type="button" class="btn btn-sm btn-outline-secondary kit-icon-button" title="Move Up" aria-label="Move Up">
+    <span class="material-icons-round" aria-hidden="true">arrow_upward</span>
+</button>
+```
+
 > [!WARNING]
 > Never put `kit-beside-icon` on the icon. It moves the glyph and leaves its box where it was, so a check that
 > measures boxes misses it.

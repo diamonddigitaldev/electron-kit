@@ -116,9 +116,55 @@ test("a busy button's spinner is level with its label, and kit-beside-icon level
         ["the app's own", main.locator("#own .material-icons-round"), main.locator("#own .kit-beside-icon")],
     ])).toEqual([]);
 
-    // The check sees an icon out of place, its glyph moved while its box stays: as the rule would if it matched one.
-    await main.addStyleTag({ content: "#own .material-icons-round { text-box: trim-both cap alphabetic; padding-block: calc((1lh - 1cap) / 2); }" });
+    // The check sees an icon out of place, its glyph moved while its box stays: by a set pixel, as how far the rule
+    // itself would move one depends on the system.
+    const icon = main.locator("#own .material-icons-round");
+    const box = await icon.boundingBox();
+    await main.addStyleTag({ content: "#own .material-icons-round { box-sizing: border-box; height: 24px; padding-top: 1px; }" });
+    expect(await icon.boundingBox()).toEqual(box);
     expect(await uneven(main, [["the app's own", main.locator("#own .material-icons-round"), main.locator("#own .kit-beside-icon")]])).toHaveLength(1);
+});
+
+test("an icon-only button is square, as tall as the buttons beside it, with its icon in the middle", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(() => {
+        const make = (tag, className, ...children) => {
+            const element = Object.assign(document.createElement(tag), { className });
+            element.append(...children);
+            return element;
+        };
+        const pair = (size) => {
+            const icon = make("span", "material-icons-round", "circle");
+            return [make("button", `btn ${size} btn-outline-secondary words`, "Test"), make("button", `btn ${size} btn-outline-secondary kit-icon-button`, icon)];
+        };
+        const rows = {
+            small: make("div", "d-flex align-items-center", ...pair("btn-sm")),
+            usual: make("div", "d-flex align-items-center", ...pair("")),
+            card: make("div", "kit-card d-flex flex-row align-items-center", ...pair("btn-sm")),
+            settings: make("div", "kit-settings-card-footer", ...pair("btn-sm")),
+            group: make("div", "input-group input-group-sm", make("input", "form-control"), ...pair("")),
+        };
+        for (const [id, row] of Object.entries(rows)) row.id = `row-${id}`;
+        document.getElementById("overview-view").prepend(...Object.values(rows));
+    });
+    for (const row of ["small", "usual", "card", "settings", "group"]) {
+        const button = main.locator(`#row-${row} .kit-icon-button`);
+        const box = await button.boundingBox();
+        const words = await main.locator(`#row-${row} .words`).boundingBox();
+        expect(Math.abs(box.width - box.height), `${row} is square`).toBeLessThan(0.1);
+        expect(Math.abs(box.height - words.height), `${row} is as tall as the button beside it`).toBeLessThan(0.1);
+        // Down, by where it's drawn. Across, by its box, which a glyph fills evenly.
+        const icon = button.locator(".material-icons-round");
+        const glyph = await icon.boundingBox();
+        const down = await drawnMiddle(main, icon) - (box.y + box.height / 2);
+        const across = glyph.x + glyph.width / 2 - (box.x + box.width / 2);
+        expect(Math.max(Math.abs(down), Math.abs(across)), `${row}'s icon is in the middle`).toBeLessThanOrEqual(0.25);
+    }
+
+    // Busy, it has room for its label.
+    const busy = main.locator("#row-small .kit-icon-button");
+    await busy.evaluate((button) => window.kit.ui.busy(button, "Testing…"));
+    expect(await busy.evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
 });
 
 test("a toast's list ends where the toast's padding starts, as it did before its text was levelled", async ({ demo }) => {

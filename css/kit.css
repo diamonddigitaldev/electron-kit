@@ -1672,6 +1672,37 @@ a:hover {
     --bs-btn-font-size: 0.75rem;
 }
 
+/* -- The icon-only button ---------------------------------------------------------
+   An app's own .btn with an icon and no text takes kit-icon-button too: as
+   tall as the .btn beside it, as wide as it's tall, the icon in the middle.
+   1lh is the button's own line, so it follows .btn-sm, .btn-lg and the
+   smaller buttons in the kit's cards. Taller by min-height, so a row or an
+   input group that stretches its buttons still does. Busy, it's as wide as
+   its label. */
+.btn.kit-icon-button {
+    --kit-icon-button-size: calc(1lh + 2 * var(--kit-icon-button-padding, var(--bs-btn-padding-y)) + 2 * var(--bs-btn-border-width));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: var(--kit-icon-button-size);
+    min-height: var(--kit-icon-button-size);
+    padding: 0;
+}
+
+.kit-card .kit-icon-button {
+    --kit-icon-button-padding: 0.1rem;
+}
+
+.kit-icon-button > .material-icons-round {
+    font-size: 16px;
+}
+
+.btn.kit-icon-button.kit-busy {
+    width: auto;
+    padding-inline: var(--bs-btn-padding-x);
+}
+
 /* -- The stepped slider ---------------------------------------------------------
    kit.ui.stepSlider(): Bootstrap's range, its own track hidden, over a 2px
    line with a node per value, a dot and its number under it. kit.js sets

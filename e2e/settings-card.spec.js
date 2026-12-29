@@ -160,6 +160,20 @@ test("a long title is cut off, and the badge and the chevron stay in the card", 
     await expect(main.locator("#overview-view .kit-settings-card-title")).toHaveCSS("text-overflow", "ellipsis");
 });
 
+test("the demo's servers: Move Up and Move Down swap them, and the keyboard stays on a button that works", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Settings", exact: true }).click();
+    const names = main.locator(".demo-servers .kit-settings-card-title");
+    const home = main.getByRole("group", { name: "Home Server" });
+    await expect(home.getByRole("button", { name: "Move Up" })).toBeDisabled();
+    await home.getByRole("button", { name: "Move Down" }).press("Enter");
+    await expect(names).toHaveText(["Backup Server", "Home Server"]);
+    await expect(home.getByRole("button", { name: "Move Down" })).toBeDisabled();
+    await expect(home.getByRole("button", { name: "Move Up" })).toBeFocused();
+    await main.keyboard.press("Enter");
+    await expect(names).toHaveText(["Home Server", "Backup Server"]);
+});
+
 test("the demo's servers: Set as Default moves the badge; axe finds nothing with one open, in both themes", async ({ demo }) => {
     const main = await demo.mainWindow();
     await main.getByRole("button", { name: "Settings", exact: true }).click();

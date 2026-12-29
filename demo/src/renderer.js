@@ -70,6 +70,16 @@ function serverCards() {
         b.addEventListener("click", () => onClick(b));
         return b;
     };
+    const arrow = (glyph, label, onClick) => {
+        const b = button("", onClick);
+        b.classList.add("kit-icon-button");
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        const icon = Object.assign(document.createElement("span"), { className: "material-icons-round", textContent: glyph });
+        icon.setAttribute("aria-hidden", "true");
+        b.append(icon);
+        return b;
+    };
     const cards = servers.map(({ id, name, address, icon, state }) => {
         const line = window.kit.ui.statusLine(state);
         const fallback = window.kit.ui.switchField({
@@ -88,14 +98,16 @@ function serverCards() {
             restore();
         });
         const setDefault = button("Set as Default", () => makeDefault(id));
+        const up = arrow("arrow_upward", "Move Up", () => move(id, -1));
+        const down = arrow("arrow_downward", "Move Down", () => move(id, 1));
         const card = window.kit.ui.settingsCard({
             icon,
             title: name,
             summary: [Object.assign(document.createElement("div"), { className: "demo-address", textContent: address }), line.element],
             body: [serverField("Max downloads", `${id}-downloads`, "10"), fallback.element],
-            footer: [test, setDefault],
+            footer: [test, setDefault, up, down],
         });
-        return { id, card, setDefault };
+        return { id, card, setDefault, up, down };
     });
     function makeDefault(id) {
         for (const server of cards) {
@@ -103,10 +115,26 @@ function serverCards() {
             server.setDefault.hidden = server.id === id;
         }
     }
-    makeDefault("home");
     const list = document.createElement("div");
     list.className = "demo-servers";
-    list.append(...cards.map(({ card }) => card.element));
+    /** Move a server up (-1) or down (1), and keep the keyboard on its button, or on the other once it's at an end. */
+    function move(id, by) {
+        const from = cards.findIndex((server) => server.id === id);
+        const [server] = cards.splice(from, 1);
+        cards.splice(from + by, 0, server);
+        drawOrder();
+        const [pressed, other] = by < 0 ? [server.up, server.down] : [server.down, server.up];
+        (pressed.disabled ? other : pressed).focus();
+    }
+    function drawOrder() {
+        list.append(...cards.map(({ card }) => card.element));
+        cards.forEach(({ up, down }, i) => {
+            up.disabled = i === 0;
+            down.disabled = i === cards.length - 1;
+        });
+    }
+    makeDefault("home");
+    drawOrder();
     return [list];
 }
 
