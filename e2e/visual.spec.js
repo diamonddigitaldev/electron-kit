@@ -5,7 +5,7 @@
 // the images are taken on a Windows CI runner, so they show Segoe UI as most
 // people see it, and Linux runs every other test without them.
 //
-// Twenty-two states, each a whole window:
+// Twenty-three states, each a whole window:
 // - Settings > Update with an update waiting (and the dot), downloading, ready
 //   to install, restarting (Restart Now busy), checking (Check for Updates
 //   busy), and after a check that failed;
@@ -28,11 +28,12 @@
 // - the bottom bar (kit.ui.mountShell({ statusBar })), shown under Controls
 //   with its item focused by keyboard, and with its panel open;
 // - a form (kit.ui.dialog()), the demo's Advanced Options over the Queue,
-//   its first field focused.
-// All twenty-two in the demo's accent, in the light and dark themes. The
+//   its first field focused; and a wide one, Choose a Frame, its slider
+//   focused by keyboard, with a toast over it.
+// All twenty-three in the demo's accent, in the light and dark themes. The
 // seven that show the most accent (the rail, Controls toggled, the Queue at
 // rest and selected, the bar and its panel, the form) again in each of the
-// three apps' accents (test/fixtures/accents/), in both themes. 86 images.
+// three apps' accents (test/fixtures/accents/), in both themes. 88 images.
 //
 // So that an image only changes when the look does: the window's page is
 // 760 x 600 at a scale factor of 1, drawn without the GPU; motion is reduced, so every transition ends
@@ -337,6 +338,15 @@ const STATES = {
         await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
         await main.getByRole("group", { name: "printer-manual.pdf", exact: true }).getByRole("button", { name: "Advanced Options" }).click();
         await expect(main.getByRole("spinbutton", { name: "File lifetime" })).toBeFocused();
+    },
+    "wide-dialog-toast": async (main) => {
+        // A wide form, the demo's Choose a Frame for clip.mp4, its slider focused by keyboard, with a toast over it.
+        await main.keyboard.press("Escape");
+        await expect(main.locator("dialog[open]")).toHaveCount(0);
+        await main.getByRole("group", { name: "clip.mp4", exact: true }).getByRole("button", { name: "Advanced Options" }).press("Enter");
+        await expect(main.getByRole("slider", { name: "Frame" })).toBeFocused();
+        await main.evaluate(() => window.kit.ui.toast("Time copied.", { type: "success", timeout: 0 }));
+        await expect(main.locator("dialog[open] .toast-note")).toBeVisible();
     },
 };
 
