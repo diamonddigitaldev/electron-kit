@@ -157,6 +157,7 @@ test("the menu is the house menu, with the demo's own item, Settings on CmdOrCtr
         label: "Menu",
         submenu: [
             { label: "Open Isolated Window", accelerator: "CmdOrCtrl+Shift+N" },
+            { label: "Start Sample Work" },
             { label: "—" },
             { id: "kit-settings", label: "Settings", accelerator: "CmdOrCtrl+," },
             { id: "kit-check-for-updates", label: "Check for Updates" },

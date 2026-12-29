@@ -37,6 +37,17 @@ file the package would hold.
 The first version, `0.1.0-beta.1`, was published by hand: npm only lets a trusted publisher be set up for a
 package that's already on npm.
 
+### The Apps' Release Workflow
+
+[`app-release.yml`](../.github/workflows/app-release.yml) builds and attaches each app's release files
+([Releasing an App](releasing.md)). Its scripts are in `.github/scripts/app-release/`, and they and the
+workflow's permissions are tested in `test/app-release.test.js`. A push that changes any of them also runs
+[`app-release-dry-run.yml`](../.github/workflows/app-release-dry-run.yml), which releases the demo as a dry
+run on Windows and Linux. The demo looks for updates on this machine, so its `release:prepare` script points
+that build at GitHub.
+
+Apps pin the workflow to a kit tag, so a change to it reaches them with the next kit release.
+
 ## Visual Tests
 
 `e2e/visual.spec.js` compares the demo's window with committed images, in

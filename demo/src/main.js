@@ -12,11 +12,28 @@
 // The demo passes the kit its own settings (one only main changes, and a
 // migration), its credits, its own menu item and a log in a file, so every
 // piece of the kit is in use. It logs what it was opened with, which the log
-// keeps without any folder.
+// keeps without any folder. Its menu starts some sample work, which goes on in
+// the system tray when the window is closed.
 
 const path = require("path");
 const { BrowserWindow } = require("electron");
 const { IPC, ISOLATED_PARTITION, SETTINGS_DEFAULTS, MAIN_ONLY_SETTINGS } = require("./constants");
+
+/** How long the menu's sample work goes on. */
+const SAMPLE_WORK_MS = 30_000;
+
+// Sample work for the tray: how many are going. The tray hears of each change.
+let samples = 0;
+const sampleWork = {
+    start() {
+        samples += 1;
+        kit.tray.update();
+    },
+    finish() {
+        samples = Math.max(0, samples - 1);
+        kit.tray.update();
+    },
+};
 
 const kit = require("@diamonddigitaldev/electron-kit/main").start({
     // package.json's build.appId: the Windows user model ID its shortcut carries.
@@ -57,7 +74,17 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
     menu: {
         items: [
             { label: "Open Isolated Window", accelerator: "CmdOrCtrl+Shift+N", click: () => createIsolatedWindow() },
+            { label: "Start Sample Work", click: () => {
+                sampleWork.start();
+                setTimeout(sampleWork.finish, SAMPLE_WORK_MS);
+            } },
         ],
+    },
+    // Closed with sample work going, the window hides and the demo goes on in
+    // the tray, then quits as the work ends.
+    tray: {
+        icon: path.join(__dirname, "assets", "icon"),
+        status: () => ({ count: samples, noun: "sample", line: `${samples} Running` }),
     },
 });
 
@@ -80,7 +107,11 @@ function createMainWindow() {
         show: false,
         webPreferences: { preload: path.join(__dirname, "preload.js") },
     });
-    win.once("ready-to-show", () => win.show());
+    win.once("ready-to-show", () => {
+        win.show();
+        // For the tests: on Windows a window is visible, and can be closed, while show() is still at work.
+        globalThis.demoShown = true;
+    });
 }
 
 function createIsolatedWindow() {
@@ -111,6 +142,7 @@ kit.ipc.handle(IPC.GET_ELECTRON_VERSION, () => process.versions.electron);
 if (process.env.KIT_DEMO_PROXY) kit.updater.setProxy({ proxyRules: process.env.KIT_DEMO_PROXY, proxyBypassRules: "<-loopback>" });
 // For the tests, which change it from the main process (Playwright's app.evaluate()).
 globalThis.demoKit = kit;
+globalThis.demoWork = sampleWork;
 
 kit.ready.then(() => {
     kit.ipc.handle(IPC.GET_ISOLATED_VERSION, () => process.versions.electron, { session: kit.sessions.isolated(ISOLATED_PARTITION) });
