@@ -116,6 +116,63 @@ test("a toast that comes as a dialog opens is read out once it's in reach, and s
     expect(await spoken(main, 1)).toEqual([null, null, "polite"]);
 });
 
+test("a toast that comes while a dialog fades out is read out once it's in reach, on the page or in the next dialog", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    // Each time a toast goes into a live region that's in reach, which is what reads it out.
+    await main.evaluate(() => {
+        window.reads = [];
+        new MutationObserver((records) => {
+            for (const { addedNodes, target } of records) {
+                for (const node of addedNodes) {
+                    const notes = node.id === "toast-host" ? [...node.children] : node.classList?.contains("toast-note") ? [node] : [];
+                    const modal = document.querySelector("dialog:modal");
+                    if (modal && !modal.contains(target)) continue;
+                    for (const note of notes) if (note.getAttribute("aria-live") !== "off") window.reads.push(note.querySelector(".toast-body").innerText);
+                }
+            }
+        }).observe(document.body, { childList: true, subtree: true });
+    });
+    const closeWithToast = (message) => main.evaluate((message) => {
+        window.form.close(true);
+        (window.toasts ??= []).push(window.kit.ui.toast(message, { type: "danger", timeout: 0 }));
+    }, message);
+    await openForm(main);
+    await expect.poll(() => hostIn(main)).toBe("A Form");
+    await closeWithToast("Saved.");
+    await expect(main.locator("dialog[open]")).toHaveCount(0);
+    await expect.poll(() => main.evaluate(() => window.reads)).toEqual(["Saved."]);
+
+    // With a prompt waiting its turn, it's read in there.
+    await main.waitForTimeout(300);
+    await openForm(main);
+    await ask(main);
+    await expect.poll(() => hostIn(main)).toBe("A Form");
+    await closeWithToast("Sent.");
+    await expect.poll(() => hostIn(main)).toBe("Remove Will?");
+    expect(await spoken(main, 1)).toEqual(["alert", null, "polite"]);
+    expect(await main.evaluate(() => window.reads.at(-1))).toBe("Sent.");
+    expect(await main.evaluate(() => window.reads.filter((text) => text === "Saved.").length)).toBe(1);
+    // In the order they came.
+    await expect(main.locator(".toast-body")).toHaveText(["Saved.", "Sent."]);
+});
+
+test("a drag from a toast to the backdrop doesn't answer a prompt; a click there does", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await ask(main);
+    await expect.poll(() => hostIn(main)).toBe("Remove Will?");
+    await toast(main, "Link copied.");
+    const note = await main.locator(".toast-note").boundingBox();
+    await main.mouse.move(note.x + 60, note.y + note.height / 2);
+    await main.mouse.down();
+    await main.mouse.move(note.x + 60, note.y + note.height + 40, { steps: 4 });
+    await main.mouse.up();
+    await main.waitForTimeout(400);
+    await expect(main.getByRole("alertdialog")).toBeVisible();
+    await main.mouse.click(note.x + 60, note.y + note.height + 40);
+    await expect(main.getByRole("alertdialog")).toHaveCount(0);
+    await expect.poll(() => main.evaluate(() => window.answer)).toBe(false);
+});
+
 test("the toasts go back where they were from every way a dialog closes, and go into the next in line", async ({ demo }) => {
     const main = await demo.mainWindow();
     // The page's own host, not at the end of the body.

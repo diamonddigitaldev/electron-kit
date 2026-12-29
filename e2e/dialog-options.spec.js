@@ -39,7 +39,7 @@ const openForm = (page, options, focus) => page.evaluate(([options, focus]) => {
         return field;
     });
     off.disabled = true;
-    const how = { second, off, action: () => window.form.action("later"), nothing: () => null, outside: () => document.body };
+    const how = { second, off, action: () => window.form.action("later"), nothing: () => null, outside: () => document.body, line: () => document.querySelector("dialog[open] h2"), mistake: () => window.form.action("latr") };
     window.form = window.kit.ui.dialog({
         title: "A Form", icon: "tune", body: [first, second, off],
         actions: [{ label: "Later", value: "later" }, { label: "Done", value: true, variant: "primary" }],
@@ -83,11 +83,13 @@ test("a wide dialog fits its picture, whole and unscrolled, in small windows and
 
 test("the focus starts where the app asks, or where it would have if that can't take it", async ({ demo }) => {
     const main = await demo.mainWindow();
-    for (const [focus, name] of [["second", "Second"], ["action", "Later"], ["off", "First"], ["nothing", "First"], ["outside", "First"], [null, "First"]]) {
+    for (const [focus, name] of [["second", "Second"], ["action", "Later"], ["off", "First"], ["nothing", "First"], ["outside", "First"], ["line", "First"], ["mistake", "First"], [null, "First"]]) {
         await openForm(main, {}, focus);
         const form = main.getByRole("dialog", { name: "A Form" });
         await expect(form.getByRole(name === "Later" ? "button" : "textbox", { name }), `focus: ${focus}`).toBeFocused();
-        await main.keyboard.press("Escape");
+        // It answers, whatever the app's function did.
+        await form.getByRole("button", { name: "Done" }).click();
+        expect(await main.evaluate(() => window.form.closed)).toBe(true);
         await expect(form).toHaveCount(0);
     }
 

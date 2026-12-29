@@ -527,11 +527,37 @@
             ?? document.body.appendChild(el("div", { className: "toast-host", attrs: { id: "toast-host", "aria-live": "polite" } }));
     }
 
-    /** How long a toast has to be in reach of a screen reader, in ms, to count as read out. */
+    /** How long a toast has to be in a screen reader's reach, in ms, to count as read out. */
     const TOAST_HEARD = 200;
 
-    /** When each toast came within a screen reader's reach. */
+    /** Since when each toast has been in reach. One that isn't here hasn't been, or not for long enough. */
     const toastSince = new WeakMap();
+
+    /** Whether the toasts are in reach now: not while a dialog opens or closes over them. */
+    let toastsInReach = true;
+
+    /** The toasts go out of reach: one already read out isn't to be read again, and one that wasn't starts afresh. */
+    function toastsLeaveReach(host) {
+        toastsInReach = false;
+        for (const note of host.children) {
+            if (performance.now() - toastSince.get(note) >= TOAST_HEARD) {
+                note.removeAttribute("role");
+                note.setAttribute("aria-live", "off");
+            } else {
+                toastSince.delete(note);
+            }
+        }
+    }
+
+    /** The toasts are in reach again. One moved as it comes in reach is read out, unless it was before. */
+    function toastsReturn(host, { moved }) {
+        toastsInReach = true;
+        for (const note of [...host.children].filter((note) => !toastSince.has(note))) {
+            // The newest, so putting each last in turn keeps their order.
+            if (!moved) host.moveBefore(note, null);
+            toastSince.set(note, performance.now());
+        }
+    }
 
     /**
      * Show the toasts over a dialog while it's open. A modal dialog is drawn
@@ -540,40 +566,37 @@
      * still, since the dialog's transform would carry the toasts along: in
      * once the dialog has opened, and back out as it starts to close.
      * moveBefore() keeps a toast that's showing as it is, its timer and its
-     * animation with it. One already read out isn't read again as it moves;
-     * one that came too late to be is read where it lands.
+     * animation with it.
      * @param {HTMLDialogElement} dialog - Just opened.
-     * @returns {() => void} Puts the host back where it was.
+     * @returns {{ leave(): void, closed(): void }} leave() puts the host back
+     *   where it was, as the dialog starts to close; closed() once it has.
      */
     function toastsOver(dialog) {
         const host = toastHost();
         const home = host.parentNode;
         const next = host.nextSibling;
-        const heard = () => [...host.children].filter((note) => performance.now() - (toastSince.get(note) ?? 0) >= TOAST_HEARD);
-        const move = (parent, before, read) => {
-            for (const note of host.children) {
-                if (read.includes(note)) {
-                    note.removeAttribute("role");
-                    note.setAttribute("aria-live", "off");
-                } else {
-                    toastSince.set(note, performance.now());
-                }
-            }
-            parent.moveBefore(host, before);
-        };
-        // What had been read out as the dialog opened: one that comes while it's opening is out of reach.
-        const before = heard();
         let over = false;
         let left = false;
+        toastsLeaveReach(host);
         Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished)).then(() => {
             if (left || !dialog.isConnected || !host.isConnected) return;
             over = true;
-            move(dialog, null, before);
+            dialog.moveBefore(host, null);
+            toastsReturn(host, { moved: true });
         });
-        return () => {
+        const leave = () => {
             if (left) return;
             left = true;
-            if (over && host.isConnected && home.isConnected) move(home, next?.parentNode === home ? next : null, heard());
+            // The page stays out of reach until the dialog has closed.
+            toastsLeaveReach(host);
+            if (over && host.isConnected && home.isConnected) home.moveBefore(host, next?.parentNode === home ? next : null);
+        };
+        return {
+            leave,
+            closed() {
+                leave();
+                toastsReturn(host, { moved: false });
+            },
         };
     }
 
@@ -648,7 +671,7 @@
             close,
         ]);
         toastHost().append(note);
-        toastSince.set(note, performance.now());
+        if (toastsInReach) toastSince.set(note, performance.now());
 
         let timer = null;
         let closed = false;
@@ -764,21 +787,23 @@
      * Escape and the close button answer cancel, and so does a click on the
      * backdrop where backdrop is true. Closing is what calls onClosed, with
      * the answer. A modal <dialog> gives the focus back to what had it once it
-     * closes, by itself. Toasts show over it while it's open.
+     * closes, by itself. focus() gives what the focus may start on, the first
+     * that takes it. Toasts show over the dialog while it's open.
      * @param {HTMLDialogElement} dialog
-     * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement, onClosed: (value: any) => void }} how
+     * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement[], onClosed: (value: any) => void }} how
      * @returns {(value: any) => void} answer
      */
     function showModal(dialog, { closeButton, cancel, backdrop, focus, onClosed }) {
         let answered = null;
         let fallback = null;
-        let toastsBack = null;
+        let toasts = null;
+        let pressedOutside = false;
 
         /** Answer, and close: faded out, then closed (closing is what resolves the dialog). */
         function answer(value) {
             if (answered !== null || !dialog.open) return;
             answered = { value };
-            toastsBack();
+            toasts.leave();
             dialog.classList.add("leaving");
             const shut = () => {
                 dialog.removeEventListener("transitionend", faded);
@@ -798,18 +823,25 @@
             event.preventDefault();
             answer(cancel);
         };
-        const onBackdrop = (event) => {
-            if (event.target !== dialog) return;
+        const outside = (event) => {
+            if (event.target !== dialog) return false;
             const box = dialog.getBoundingClientRect();
-            const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-            if (!inside) answer(cancel);
+            return !(event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom);
+        };
+        const onPress = (event) => {
+            pressedOutside = outside(event);
+        };
+        // Pressed and let go there: a drag that ends on the backdrop, such as one selecting a toast's text, is no answer.
+        const onBackdrop = (event) => {
+            if (pressedOutside && outside(event)) answer(cancel);
         };
         const onCloseButton = () => answer(cancel);
         function onClose() {
             // Not left to close the next dialog, which may open in this one's place at once.
             clearTimeout(fallback);
-            toastsBack();
+            toasts.closed();
             dialog.removeEventListener("cancel", onCancel);
+            dialog.removeEventListener("pointerdown", onPress);
             dialog.removeEventListener("click", onBackdrop);
             dialog.removeEventListener("close", onClose);
             closeButton.removeEventListener("click", onCloseButton);
@@ -817,13 +849,20 @@
             onClosed(answered ? answered.value : cancel);
         }
         dialog.addEventListener("cancel", onCancel);
-        if (backdrop) dialog.addEventListener("click", onBackdrop);
+        if (backdrop) {
+            dialog.addEventListener("pointerdown", onPress);
+            dialog.addEventListener("click", onBackdrop);
+        }
         dialog.addEventListener("close", onClose);
         closeButton.addEventListener("click", onCloseButton);
 
         dialog.showModal();
-        toastsBack = toastsOver(dialog);
-        focus().focus();
+        toasts = toastsOver(dialog);
+        // One that's hidden, disabled or can't take the focus is passed over.
+        for (const control of focus()) {
+            control.focus();
+            if (document.activeElement === control) break;
+        }
         return answer;
     }
 
@@ -858,7 +897,7 @@
                 closeButton,
                 cancel: prompt.cancel,
                 backdrop: true,
-                focus: () => buttons.find(([value]) => value === prompt.focus)[1],
+                focus: () => [buttons.find(([value]) => value === prompt.focus)[1]],
                 onClosed: (value) => {
                     const reply = prompt.batch ? { choice: value, all: all.checked } : value;
                     // It's off the screen, and the next prompt fills it again: nothing it said stays in the page.
@@ -1049,21 +1088,27 @@
             // Closed by the app before its turn: it never shows.
             if (finished) return;
             document.body.append(element);
-            const visible = (control) => !control.disabled && control.getClientRects().length > 0;
-            /** What the app asked for, if it's in the dialog and can take the focus now. */
+            /** What the app asked for. Its mistake mustn't leave a form that can't be answered. */
             const asked = () => {
-                const wanted = typeof form.focus === "function" ? form.focus() : form.focus;
-                return wanted instanceof HTMLElement && element.contains(wanted) && visible(wanted) ? wanted : null;
+                try {
+                    const wanted = typeof form.focus === "function" ? form.focus() : form.focus;
+                    return wanted instanceof HTMLElement && element.contains(wanted) ? [wanted] : [];
+                } catch (err) {
+                    console.error("kit.ui.dialog(): focus threw:", err);
+                    return [];
+                }
             };
             answer = showModal(element, {
                 closeButton,
                 cancel,
                 backdrop: false,
-                focus: () => asked()
-                    ?? [...element.querySelector(".kit-dialog-body").querySelectorAll(FIELDS)].find(visible)
-                    ?? (primary && !primary.disabled ? primary : null)
-                    ?? [...buttons.values()].reverse().find((button) => !button.disabled)
-                    ?? closeButton,
+                focus: () => [
+                    ...asked(),
+                    ...element.querySelector(".kit-dialog-body").querySelectorAll(FIELDS),
+                    ...(primary ? [primary] : []),
+                    ...[...buttons.values()].reverse(),
+                    closeButton,
+                ],
                 onClosed: finish,
             });
             return closed;

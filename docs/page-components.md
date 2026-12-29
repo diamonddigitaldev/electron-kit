@@ -154,8 +154,8 @@ if (await dialog.closed) apply();
   ```
 
 - **`focus`** is what the focus starts on instead of the first field: an element in the body, or a function returning one
-  of the dialog's, such as `() => dialog.action("check")`. If it's hidden or disabled as the dialog opens, the focus
-  starts where it would have.
+  of the dialog's, such as `() => dialog.action("check")`. If it can't take the focus as the dialog opens (it's
+  hidden or disabled), the focus starts where it would have.
 - **`note`** is a short line at the left of the buttons, level with them. It wraps to two even lines in a narrow dialog.
   `dialog.note.set(text, { wrong: true })` changes it, in `text-danger-emphasis` while something is wrong, and a screen
   reader reads the change. Give `""` to start with it empty. `dialog.note.element` is the line, whose `id` a field can
