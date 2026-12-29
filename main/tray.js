@@ -172,7 +172,8 @@ function createTray({ options, name, main, reopen, log }) {
         // Asked once: a window that refuses isn't asked again at every update.
         asked = true;
         const win = main();
-        const others = BrowserWindow.getAllWindows().some((other) => other !== win && !other.isDestroyed() && other.isVisible());
+        // A minimised window isn't "visible" on Windows, but it's open.
+        const others = BrowserWindow.getAllWindows().some((other) => other !== win && !other.isDestroyed() && (other.isVisible() || other.isMinimized()));
         if (others || process.platform === "darwin") {
             // Another window is open, or it's macOS: only the main one goes, and the app quits as it does without a tray.
             // The icon stays until it has gone: a window that refuses to close would be hidden with no way back.

@@ -395,6 +395,17 @@ test("with another window open, the end of the work closes the hidden main windo
     }
 });
 
+test("another window that's minimised, which Windows says isn't visible, isn't closed as the work ends", async () => {
+    const { win, now, electron, calls } = await app();
+    const other = new electron.BrowserWindow({ show: false });
+    other.state.minimized = true;
+    win.closeNow();
+    await now({ count: 0 });
+    assert.equal(calls.quit, 0);
+    assert.equal(win.isDestroyed(), true);
+    assert.equal(other.isDestroyed(), false);
+});
+
 test("a hidden main window that refuses to close as the work ends is asked once, and keeps its icon, the way back to it", async () => {
     let refused = 0;
     const { win, now, electron, kit, trays } = await app({

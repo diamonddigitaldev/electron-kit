@@ -171,6 +171,23 @@ test("a quit that another window refuses leaves the tray working, and the demo q
     expect(await exit).toBe(0);
 });
 
+test("another window that's minimised stays open as the work ends", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    await startWork(demo);
+    const page = await demo.openWindowAt("about:blank");
+    const other = await demo.app.browserWindow(page);
+    await other.evaluate((win) => {
+        win.show();
+        win.minimize();
+    });
+    await closeWindow(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: false, showing: true });
+    await finishWork(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: null, showing: false });
+    expect(await other.evaluate((win) => win.isDestroyed())).toBe(false);
+});
+
 test("in the tray with no window, a second launch opens it", async ({ demo }) => {
     await demo.mainWindow();
     await watch(demo);
