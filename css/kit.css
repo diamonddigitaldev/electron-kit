@@ -1419,6 +1419,22 @@ textarea,
     background-position: right 0.4rem center;
 }
 
+/* Several controls, or the app's own wrapper: side by side, all as tall as the
+   select. A fieldset, so a locked card disables whatever is in it. */
+.kit-card-controls {
+    display: flex;
+    align-items: stretch;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.kit-card-controls > :not(.kit-menu-button) {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
 /* The status line: a dot in the tone's colour, then the text. Work under way
    (running) pulses; under reduced motion it's still (below, with the tokens). */
 .kit-card-status {
@@ -1774,6 +1790,134 @@ textarea,
 .btn.kit-icon-button.kit-busy {
     width: auto;
     padding-inline: var(--bs-btn-padding-x);
+}
+
+/* -- The menu button --------------------------------------------------------------
+   kit.ui.menuButton(): an icon-only button, wider for its arrow, and its menu,
+   a popover, so it's over everything and nothing it's in cuts it off. kit.js
+   places it. */
+.kit-menu-button {
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+
+.btn.kit-menu-toggle {
+    width: auto;
+    padding-inline: 0.4rem;
+}
+
+/* The arrow's glyph has 5px of nothing either side of it. */
+.kit-menu-toggle > .kit-menu-arrow {
+    margin-inline: -2px -4px;
+}
+
+.btn.kit-menu-toggle[aria-expanded="true"] {
+    border-color: var(--bs-btn-active-border-color);
+    background-color: var(--bs-btn-active-bg);
+    color: var(--bs-btn-active-color);
+}
+
+/* Bootstrap lets a click through a disabled button, here to the card behind
+   it, which would be picked. */
+.kit-menu-toggle:disabled {
+    pointer-events: auto;
+}
+
+.kit-menu {
+    position: fixed;
+    inset: auto;
+    width: min(264px, 100vw - 16px);
+    margin: 0;
+    padding: 0.25rem;
+    overflow: hidden auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--radius-card);
+    background-color: var(--bs-body-bg);
+    color: var(--bs-body-color);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    cursor: default;
+    user-select: none;
+}
+
+.kit-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.4rem 0.5rem;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: none;
+    color: inherit;
+    font-size: 0.85rem;
+    text-align: start;
+}
+
+.kit-menu-item:hover:not([aria-disabled]) {
+    background-color: rgba(var(--accent-rgb), var(--wash-semantic-fill));
+}
+
+/* Inside the item: the menu scrolls, so it would cut off a ring outside. */
+.kit-menu-item:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.kit-menu-icon,
+.kit-menu-tick {
+    flex-shrink: 0;
+    font-size: 18px;
+}
+
+/* The tick keeps its place in every item, so the words wrap alike. */
+.kit-menu-tick:not(.on) {
+    visibility: hidden;
+}
+
+.kit-menu-item[aria-checked="true"] > .material-icons-round {
+    color: var(--accent-text);
+}
+
+.kit-menu-words {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.kit-menu-name,
+.kit-menu-help {
+    display: block;
+}
+
+.kit-menu-help {
+    color: var(--bs-secondary-color);
+    font-size: 0.75rem;
+}
+
+.kit-menu-help[hidden] {
+    display: none;
+}
+
+/* The reason it can't be chosen isn't faded with it. */
+.kit-menu-item[aria-disabled] > .material-icons-round,
+.kit-menu-item[aria-disabled] .kit-menu-name {
+    opacity: 0.55;
+}
+
+/* Under forced colours the hover wash isn't drawn, and fading isn't enough. */
+@media (forced-colors: active) {
+    .kit-menu-item:hover:not([aria-disabled], :focus-visible) {
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
+
+    .kit-menu-item[aria-disabled] {
+        color: GrayText;
+    }
+
+    .kit-menu-item[aria-disabled] > .material-icons-round,
+    .kit-menu-item[aria-disabled] .kit-menu-name {
+        opacity: 1;
+    }
 }
 
 /* -- The stepped slider ---------------------------------------------------------

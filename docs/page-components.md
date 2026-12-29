@@ -1,6 +1,6 @@
 # Page Components
 
-The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the settings card, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
+The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the settings card, the menu button, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
 
 [All the docs](README.md)
 
@@ -296,6 +296,7 @@ const card = kit.ui.card({
     onConfigure: () => openAdvanced(),  // Advanced Options (tune); leave it out for none
     onRemove: () => removeIt(),         // Remove (close), named "Remove site-backup.tar"; leave it out for none
     route: { label: "To", control: select },   // or { from: "MP4", control }: "MP4 →"; leave it out for none
+                                        // control: [select, menu.element] puts several side by side
     onPick: (event, { box }) => pick(event, box),   // a click on the card, or its box
 });
 list.append(card.element);
@@ -325,6 +326,9 @@ card.update({
   and the card's buttons. Each line is one line, cut off with an ellipsis, its whole text the title. A
   `form-select` as the route's control is fitted to the card: a long option is cut off short of its arrow, and the
   label (or "MP4 →") sits on the line of its text.
+- **Several controls in the route:** give `control` a list, such as a select and a menu button (below). The first
+  takes the room, and the others are as tall as it is. A wrapper of the app's own works too. While the card is
+  `locked`, every field and button in them is disabled. One the app disabled itself is still disabled after.
 - **`update()` takes the whole state each time**: what's left out is drawn empty or hidden (no `meta` hides the
   meta line, no `status` the status line, no `percent` the bar, no `actions` the buttons; `locked` and `paused`
   are false, and `canRemove` follows `locked`). The exception is `name`, which, when given, renames the card, its
@@ -541,6 +545,44 @@ card.open();                             // or close(); card.opened says which. 
   of them. `open: true` starts it open.
 - **`onToggle(open)`** is called when a person opens or closes it.
 - A mistake in the options throws before anything is drawn.
+
+## The Menu Button
+
+`kit.ui.menuButton(options)` is an icon button with a small arrow that opens a menu of choices. Use it for a choice
+that's seldom changed, where a select's words wouldn't fit, such as beside the select on a card.
+
+```js
+const access = kit.ui.menuButton({
+    label: "Link Access",
+    choices: [
+        { value: "public", icon: "public", name: "Public", help: "Anyone with the link can open it." },
+        { value: "people", icon: "group", name: "People You Choose", disabled: "Not Supported" },
+        { value: "private", icon: "lock", name: "Private", help: "Only you can open it." },
+    ],
+    value: "public",
+    onChange: (value) => setAccess(value),   // a person chose another one
+});
+const card = kit.ui.card({ icon: "upload_file", name: file.name, route: { label: "To", control: [select, access.element] } });
+
+access.value;                                // "public"
+access.set({ value: "private" });            // or { choices }, or both; it doesn't call onChange
+access.button.disabled = true;               // a locked card does this for you
+```
+
+- **The button** shows the chosen choice's icon. Its tooltip and accessible name are the label and the choice:
+  "Link Access: Public".
+- **Each choice** has a `value`, an `icon` and a `name`. `help` is an optional line on what it does. The chosen one has
+  a tick.
+- **`disabled` is the reason** a choice can't be made, in a few words. It's shown in place of the help. The choice can
+  still be reached by keyboard, so a screen reader reads the reason.
+- **By keyboard,** Enter, Space or Down opens the menu on the chosen one. Up, Down, Home and End move, and Enter or
+  Space chooses. Escape closes it and gives the focus back to the button. Tab closes it and moves on. A list's own keys,
+  such as Delete, do nothing while it's open.
+- **It closes** on a click elsewhere, a scroll, or when the button is disabled or goes from the page.
+- **It's never cut off** by a scrolling list or a dialog. It opens below the button, or above where there's more room,
+  and scrolls if the window is shorter than it.
+- **To a screen reader** it's a `menu` of `menuitemradio` choices.
+- A mistake in the options, or in `set()`, throws before anything is drawn.
 
 ## The Stepped Slider
 

@@ -52,8 +52,9 @@
 // kit.ui.busy() shows a button doing what it says, kit.ui.switchField() is a
 // switch whose help line says what the state it's in does,
 // kit.ui.settingsCard() is one thing's settings, opened and closed by its
-// header bar, and kit.ui.stepSlider() is a choice of a few whole numbers, its knob snapping to
-// each. kit.keys.onKey() listens for a section's own shortcuts, never while
+// header bar, kit.ui.menuButton() is an icon button opening a menu of choices,
+// beside a card's select say, and kit.ui.stepSlider() is a choice of a few
+// whole numbers, its knob snapping to each. kit.keys.onKey() listens for a section's own shortcuts, never while
 // someone types or a modal is open; kit.format is the house's wording for
 // counts, sizes and times.
 // The shared markup is built with createElement and textContent, never HTML
@@ -1826,7 +1827,8 @@
      * The head: a selection box, the kind's glyph, the name, then Advanced
      * Options (with onConfigure) and Remove (with onRemove). Under it, in order:
      * the meta line, the settings line, the route (an uppercase label such as
-     * "To", or "MP4 →", then the app's own control), the status line with its
+     * "To", or "MP4 →", then the app's own control, or several side by side),
+     * the status line with its
      * dot, the thin bar, the app's own rows, and the card's buttons. The
      * buttons are rebuilt only when their labels or variants change, so one
      * isn't swapped out from under the pointer as the card ticks; each calls
@@ -1841,7 +1843,7 @@
      *   name: string,
      *   onConfigure?: () => void,
      *   onRemove?: () => void,
-     *   route?: { label?: string, from?: string, control: HTMLElement },
+     *   route?: { label?: string, from?: string, control: HTMLElement | HTMLElement[] },
      *   onPick?: (event: MouseEvent, how: { box: boolean }) => void,
      * }} options
      * @returns {{ element: HTMLElement, update(state: {
@@ -1880,7 +1882,8 @@
             unknown(route, ["label", "from", "control"], "route");
             if ((route.label === undefined) === (route.from === undefined)) fail("route takes a label (\"To\") or a from (\"MP4\"), not both.");
             if (!text(route.label ?? route.from)) fail(`route.${route.label !== undefined ? "label" : "from"} must be text.`);
-            if (!(route.control instanceof HTMLElement)) fail("route.control must be the app's element.");
+            const given = [route.control].flat();
+            if (given.length === 0 || !given.every((part) => part instanceof HTMLElement)) fail("route.control must be the app's element, or a list of them.");
         }
 
         const box = el("input", { className: "form-check-input kit-card-select", attrs: { type: "checkbox" } });
@@ -1895,11 +1898,17 @@
 
         const meta = el("div", { className: "kit-card-meta" });
         const settings = el("div", { className: "kit-card-settings" });
+        // One field is disabled itself. Several, or the app's own wrapper, sit in a fieldset, which disables every
+        // control inside it and leaves alone what the app has disabled.
+        const routeParts = route ? [route.control].flat() : [];
+        const routeLock = routeParts.length === 1 && "disabled" in routeParts[0]
+            ? routeParts[0]
+            : el("fieldset", { className: "kit-card-controls", attrs: { role: "presentation" } }, routeParts);
         const routeLine = route && el("div", { className: "kit-card-route" }, [
             ...(route.label !== undefined
                 ? [el("span", { className: "kit-card-route-label", text: route.label })]
                 : [el("span", { className: "kit-card-from", text: route.from }), icon("arrow_forward", "kit-card-arrow")]),
-            route.control,
+            routeLock,
         ]);
         const status = statusLine({ text: "", tone: "muted" });
         const bar = progress({ label: name, thin: true });
@@ -2025,7 +2034,7 @@
             drawActions(buttons);
             if (configure) configure.disabled = locked;
             if (remove) remove.disabled = !canRemove;
-            if (route && "disabled" in route.control) route.control.disabled = locked;
+            routeLock.disabled = locked;
         }
 
         rename(name);
@@ -2554,6 +2563,255 @@
         };
     }
 
+    // -- The menu button -------------------------------------------------------------
+
+    /** The gap between a menu and its button, and the least between a menu and the window's edges. */
+    const MENU_GAP = 4;
+    const MENU_EDGE = 8;
+
+    /** How many menu buttons there are, so each menu's parts have ids of their own. */
+    let menuButtons = 0;
+
+    /**
+     * An icon button with a small arrow, opening a menu of choices: each an
+     * icon, a name and a line on what it does, the chosen one with a tick. For
+     * a choice that's seldom changed, where a select's words don't fit.
+     *
+     * The button shows the chosen choice's icon, and its tooltip and its name
+     * are "Link Access: Public". Enter, Space or Down opens the menu, on the
+     * chosen one; Up, Down, Home and End move, Enter or Space chooses, Escape
+     * closes, and Tab closes and goes on from the button. A click elsewhere or
+     * a scroll closes it too. It's a popover, so nothing it's in cuts it off,
+     * and it opens below the button, or above where there's more room.
+     *
+     * A choice's disabled is why it can't be chosen, shown in place of its
+     * help. onChange(value) is called when a person chooses another one;
+     * set() changes the choice, or the choices, without calling it. The app
+     * disables it through button.disabled.
+     * @param {{
+     *   label: string,
+     *   choices: { value: string, icon: string, name: string, help?: string, disabled?: string }[],
+     *   value: string,
+     *   onChange?: (value: string) => void,
+     * }} options
+     * @returns {{ element: HTMLElement, button: HTMLButtonElement, readonly value: string, set(state: { value?: string, choices?: object[] }): void }}
+     */
+    function menuButton(options = {}) {
+        const fail = (message) => {
+            throw new Error(`kit.ui.menuButton(): ${message}`);
+        };
+        const text = (value) => typeof value === "string" && value !== "";
+        const known = (given, keys, where) => {
+            const extra = Object.keys(given).find((key) => !keys.includes(key));
+            if (extra !== undefined) fail(`${where} has no option "${extra}".`);
+        };
+        /** The choices, checked and copied, so the app changing its own list later changes nothing here. */
+        const checkChoices = (given) => {
+            if (!Array.isArray(given) || given.length === 0) fail("choices must be a list of { value, icon, name, help, disabled }.");
+            const copies = given.map((choice, i) => {
+                if (choice === null || typeof choice !== "object") fail(`choices[${i}] must be { value, icon, name, help, disabled }.`);
+                known(choice, ["value", "icon", "name", "help", "disabled"], `choices[${i}]`);
+                for (const key of ["value", "name"]) if (!text(choice[key])) fail(`choices[${i}].${key} must be text.`);
+                if (!text(choice.icon)) fail(`choices[${i}].icon must be a Material Icons Round glyph.`);
+                if (choice.help !== undefined && !text(choice.help)) fail(`choices[${i}].help must be text, or left out.`);
+                if (choice.disabled !== undefined && !text(choice.disabled)) fail(`choices[${i}].disabled must be why it can't be chosen, or left out.`);
+                return { ...choice };
+            });
+            if (new Set(copies.map((choice) => choice.value)).size < copies.length) fail("choices must each have a value of their own.");
+            return copies;
+        };
+        const checkValue = (given, among) => {
+            if (!among.some((choice) => choice.value === given)) fail("value must be one of the choices' values.");
+        };
+        if (options === null || typeof options !== "object") fail("options must be { label, choices, value, onChange }.");
+        known(options, ["label", "choices", "value", "onChange"], "it");
+        const { label, onChange } = options;
+        if (!text(label)) fail("label must be text.");
+        let choices = checkChoices(options.choices);
+        let { value } = options;
+        checkValue(value, choices);
+        if (onChange !== undefined && typeof onChange !== "function") fail("onChange must be a function, or left out.");
+
+        const id = `kit-menu-${++menuButtons}`;
+        const glyph = icon("");
+        const button = el("button", {
+            className: "btn btn-sm btn-outline-secondary kit-icon-button kit-menu-toggle",
+            attrs: { type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": id },
+        }, [glyph, icon("arrow_drop_down", "kit-menu-arrow")]);
+        // tabindex: a press between its items is the menu's, so it doesn't pick the card it's in.
+        const menu = el("div", { className: "kit-menu", attrs: { id, role: "menu", "aria-label": label, popover: "manual", tabindex: "-1" } });
+        const element = el("span", { className: "kit-menu-button" }, [button, menu]);
+
+        /** Each choice's item and its parts, in order. An item stays as its choice changes, so it keeps the focus. */
+        const items = [];
+        function addItem() {
+            const i = items.length;
+            const part = { glyph: icon("", "kit-menu-icon"), tick: icon("check", "kit-menu-tick") };
+            part.name = el("span", { className: "kit-menu-name kit-beside-icon", attrs: { id: `${id}-${i}-name` } });
+            part.help = el("span", { className: "kit-menu-help kit-beside-icon", attrs: { id: `${id}-${i}-help` } });
+            part.item = el("button", {
+                className: "kit-menu-item",
+                attrs: { type: "button", role: "menuitemradio", tabindex: "-1", "aria-labelledby": part.name.id },
+            }, [part.glyph, el("span", { className: "kit-menu-words" }, [part.name, part.help]), part.tick]);
+            part.item.addEventListener("click", () => choose(choices[i]));
+            menu.append(part.item);
+            items.push(part);
+        }
+
+        const chosen = () => choices.findIndex((choice) => choice.value === value);
+        function draw() {
+            const now = choices[chosen()];
+            glyph.textContent = now.icon;
+            button.title = `${label}: ${now.name}`;
+            button.setAttribute("aria-label", button.title);
+            while (items.length < choices.length) addItem();
+            while (items.length > choices.length) items.pop().item.remove();
+            choices.forEach((choice, i) => {
+                const part = items[i];
+                // aria-disabled, not disabled: it can still be reached, so its reason is read out.
+                const line = choice.disabled ?? choice.help ?? "";
+                part.glyph.textContent = choice.icon;
+                part.name.textContent = choice.name;
+                part.help.textContent = line;
+                part.help.hidden = line === "";
+                part.tick.classList.toggle("on", choice === now);
+                part.item.setAttribute("aria-checked", String(choice === now));
+                if (line === "") part.item.removeAttribute("aria-describedby");
+                else part.item.setAttribute("aria-describedby", part.help.id);
+                if (choice.disabled === undefined) part.item.removeAttribute("aria-disabled");
+                else part.item.setAttribute("aria-disabled", "true");
+            });
+        }
+
+        /** What hears a click elsewhere or a scroll while the menu is open; null while it's closed. */
+        let listening = null;
+
+        /** Under the button, or over it where there's more room, its right edge on the button's where that fits. */
+        function place() {
+            const at = button.getBoundingClientRect();
+            const width = menu.offsetWidth;
+            const height = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
+            const below = innerHeight - at.bottom - MENU_GAP - MENU_EDGE;
+            const above = at.top - MENU_GAP - MENU_EDGE;
+            const down = height <= below || below >= above;
+            const room = Math.max(0, down ? below : above);
+            const left = at.right - width >= MENU_EDGE ? at.right - width : at.left;
+            menu.style.maxHeight = `${room}px`;
+            menu.style.top = `${down ? at.bottom + MENU_GAP : at.top - MENU_GAP - Math.min(height, room)}px`;
+            menu.style.left = `${Math.max(MENU_EDGE, Math.min(left, innerWidth - MENU_EDGE - width))}px`;
+        }
+
+        /** Keep it by its button while it's open, as the page changes round it, and close it once that can't be pressed. */
+        function follow() {
+            if (!listening) return;
+            if (button.matches(":disabled") || !button.checkVisibility() || !menu.matches(":popover-open")) {
+                close();
+                return;
+            }
+            place();
+            requestAnimationFrame(follow);
+        }
+
+        function open() {
+            if (listening) return;
+            listening = new AbortController();
+            const { signal } = listening;
+            button.setAttribute("aria-expanded", "true");
+            menu.showPopover();
+            place();
+            items[chosen()].item.focus();
+            document.addEventListener("pointerdown", (event) => {
+                if (!element.contains(event.target)) close();
+            }, { capture: true, signal });
+            document.addEventListener("scroll", (event) => {
+                if (!menu.contains(event.target)) close({ focusBack: true });
+            }, { capture: true, signal });
+            addEventListener("blur", () => close({ focusBack: true }), { signal });
+            requestAnimationFrame(follow);
+        }
+
+        /** Close it; with focusBack, the focus goes back to the button, and otherwise stays where it went. */
+        function close({ focusBack = false } = {}) {
+            if (!listening) return;
+            listening.abort();
+            listening = null;
+            button.setAttribute("aria-expanded", "false");
+            if (focusBack) button.focus({ preventScroll: true });
+            if (menu.matches(":popover-open")) menu.hidePopover();
+        }
+
+        function choose(choice) {
+            if (!listening || choice.disabled !== undefined || button.matches(":disabled")) return;
+            close({ focusBack: true });
+            if (choice.value === value) return;
+            value = choice.value;
+            draw();
+            onChange?.(value);
+        }
+
+        button.addEventListener("click", () => {
+            if (listening) close({ focusBack: true });
+            else open();
+        });
+        button.addEventListener("keydown", (event) => {
+            // Enter held down as it chose: it doesn't open the menu again.
+            if (event.key === "Enter" && event.repeat) event.preventDefault();
+            if (event.key !== "ArrowDown") return;
+            event.preventDefault();
+            open();
+        });
+        menu.addEventListener("keydown", (event) => {
+            // The menu has the keyboard: a list's own keys (Escape, Delete, Ctrl+A) aren't for the list now.
+            event.stopPropagation();
+            const last = items.length - 1;
+            const at = items.findIndex(({ item }) => item === document.activeElement);
+            const to = {
+                ArrowDown: at === last ? 0 : at + 1,
+                ArrowUp: at <= 0 ? last : at - 1,
+                Home: 0,
+                End: last,
+            }[event.key];
+            if (to !== undefined) {
+                event.preventDefault();
+                items[to].item.focus();
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                close({ focusBack: true });
+            } else if (event.key === "Tab") {
+                // On from the button, as if the menu had never been there.
+                close({ focusBack: true });
+            } else if ((event.key === "Enter" && event.repeat) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a")) {
+                // Enter held down as it opened; and Ctrl+A would select the whole page.
+                event.preventDefault();
+            }
+        });
+        // The focus gone somewhere else (a prompt, say): never left open behind it.
+        menu.addEventListener("focusout", (event) => {
+            if (event.relatedTarget && !element.contains(event.relatedTarget)) close();
+        });
+
+        draw();
+        return {
+            element,
+            button,
+            get value() {
+                return value;
+            },
+            set(state) {
+                if (state === null || typeof state !== "object") fail("set() takes { value, choices }.");
+                known(state, ["value", "choices"], "set()");
+                const next = state.choices === undefined ? choices : checkChoices(state.choices);
+                const nextValue = state.value === undefined ? value : state.value;
+                checkValue(nextValue, next);
+                choices = next;
+                value = nextValue;
+                draw();
+                // Its item gone from an open menu, the focus goes to the chosen one.
+                if (listening && !element.contains(document.activeElement)) items[chosen()].item.focus();
+            },
+        };
+    }
+
     // -- The stepped slider ----------------------------------------------------------
 
     /** The most values a stepped slider takes: a wider range is a number field. */
@@ -2820,7 +3078,7 @@
     }, true);
 
     window.kit = {
-        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, settingsCard, stepSlider },
+        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, settingsCard, menuButton, stepSlider },
         format: { plural, countOf, groupDigits, formatBytes, formatEta, formatDuration, summarise },
         keys: { isTyping, onKey },
     };

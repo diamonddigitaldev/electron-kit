@@ -310,8 +310,18 @@ const STATES = {
         await expect(main.locator("#queue-view .kit-bulk-count")).toHaveText("3 selected");
         await blur(main);
     },
+    "menu-open": async (main) => {
+        // printer-manual.pdf's Link Access open by keyboard, People You Choose not supported on its server, Private focused.
+        await main.keyboard.press("Escape");
+        await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
+        const card = main.getByRole("group", { name: "printer-manual.pdf", exact: true });
+        await card.getByRole("button", { name: "Link Access: Public" }).press("Enter");
+        await main.keyboard.press("End");
+        await expect(main.getByRole("menuitemradio", { name: "Private" })).toBeFocused();
+    },
     "update-dot-collapsed": async (main, demo) => {
         // Last, so no other image has the dot: the collapsed rail's Settings, an update waiting.
+        await main.keyboard.press("Escape");
         await main.keyboard.press("Escape");
         await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
         await pushUpdate(demo, { state: "available", version: "0.1.0", dot: true });

@@ -172,6 +172,13 @@ const FORMATS = [["", "Choose format…"], ["mp4", "MP4"], ["webm", "WebM"], ["g
 const SERVERS = [["drop", "Example Drop (Default)"], ["family", "Family Files"], ["nas", "NAS"]];
 const FOLDERS = [["downloads", "Downloads"], ["videos", "Videos"]];
 
+/** Who can open an upload's link. NAS has no accounts, so it can't tell people apart. */
+const accessChoices = (server) => [
+    { value: "public", icon: "public", name: "Public", help: "Anyone with the link can open it." },
+    { value: "people", icon: "group", name: "People You Choose", help: "They sign in to open it.", ...(server === "nas" ? { disabled: "Not Supported" } : {}) },
+    { value: "private", icon: "lock", name: "Private", help: "Only you can open it." },
+];
+
 /** What the demo's buttons say they'd do, in a toast. */
 const says = (message) => () => window.kit.ui.toast(message, { type: "info" });
 
@@ -224,6 +231,15 @@ function transfer(spec) {
     const upload = spec.icon !== "download";
     const item = { ...spec, upload };
     const select = upload ? routeSelect("Upload to", SERVERS, spec.server) : routeSelect("Save to", FOLDERS, "downloads");
+    // An upload's Link Access, beside its server.
+    const access = upload ? window.kit.ui.menuButton({ label: "Link Access", choices: accessChoices(spec.server), value: "public" }) : null;
+    /** A server that can't do what was chosen puts it back to Public. */
+    const accessFor = (server) => {
+        const choices = accessChoices(server);
+        const kept = choices.some((choice) => choice.value === access.value && !choice.disabled);
+        access.set({ choices, ...(kept ? {} : { value: "public" }) });
+    };
+    if (upload) select.addEventListener("change", () => accessFor(select.value));
     const link = document.createElement("input");
     link.className = "form-control form-control-sm demo-link";
     link.readOnly = true;
@@ -234,12 +250,13 @@ function transfer(spec) {
         name: spec.name,
         onConfigure: upload ? () => openAdvanced([card]) : says("Advanced Options open here."),
         onRemove: () => queue.remove(card),
-        route: { label: upload ? "To" : "Save to", control: select },
+        route: { label: upload ? "To" : "Save to", control: upload ? [select, access.element] : select },
     });
     item.options = { lifetime: { value: 7, unit: "days" }, downloads: 10 };
     item.send = (server) => {
         item.server = server;
         select.value = server;
+        accessFor(server);
     };
     item.draw = () => {
         const cancel = { label: "Cancel", variant: "outline-danger", onClick: () => moveTo(item, "cancelled") };
