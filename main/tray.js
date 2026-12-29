@@ -24,11 +24,13 @@
 //   hides again as before if so.
 //
 // Electron can't tell an app whether a Linux desktop shows its icon. Opening
-// the app again always brings the window back (instance.js).
+// the app again always brings the window back (instance.js), so that's what
+// the notification says there.
 
 const fs = require("fs");
-const { app, BrowserWindow, Menu, Notification, Tray, nativeImage } = require("electron");
+const { app, BrowserWindow, Menu, Tray, nativeImage } = require("electron");
 const format = require("../format");
+const { createNotifier } = require("./notify");
 
 /** What start()'s tray takes, and what each is. */
 const OPTIONS = Object.freeze({ icon: "string", status: "function", stays: "function", closing: "function", open: "function", quit: "function" });
@@ -75,10 +77,12 @@ function checkStatus(status) {
     return { count, noun, line };
 }
 
-/** The first-time notification's words. */
-function trayNotice({ count, noun }, name) {
-    const work = `${format.countOf(count, ...[noun].flat())} ${format.plural(count, "goes", "go")} on in the background.`;
-    return { title: "Still Running in the Tray", body: `${work} Open or quit ${name} from its tray icon.` };
+/** The first-time notification's words. On Linux they're true whether or not the desktop has a tray. */
+function trayNotice({ count, noun }, name, platform = process.platform) {
+    const work = `${format.countOf(count, ...[noun].flat())} ${format.plural(count, "goes", "go")} on`;
+    return platform === "linux"
+        ? { title: "Still Running in the Background", body: `${work}. Open ${name} again to see ${format.plural(count, "it", "them")} or quit.` }
+        : { title: "Still Running in the Tray", body: `${work} in the background. Open or quit ${name} from its tray icon.` };
 }
 
 /**
@@ -96,8 +100,6 @@ function trayNotice({ count, noun }, name) {
 function createTray({ options, name, main, reopen, log }) {
     /** @type {Electron.Tray | null} */
     let icon = null;
-    // Held while it's on screen, or its click could be lost with it.
-    let notification = null;
     let told = false;
     // From a before-quit nothing held back, until the app has gone or a window refuses to close.
     let quitting = false;
@@ -111,7 +113,7 @@ function createTray({ options, name, main, reopen, log }) {
 
     /** Bring the main window back, made again if it has gone. */
     function open() {
-        if (options.open) {
+        if (options?.open) {
             options.open();
             return;
         }
@@ -121,6 +123,8 @@ function createTray({ options, name, main, reopen, log }) {
         win.show();
         win.focus();
     }
+
+    const notify = createNotifier({ open });
 
     const quit = () => (options.quit ? options.quit() : app.quit());
 
@@ -160,10 +164,7 @@ function createTray({ options, name, main, reopen, log }) {
     function tell(now) {
         if (told) return;
         told = true;
-        if (!Notification.isSupported()) return;
-        notification = new Notification(trayNotice(now, name()));
-        notification.on("click", open);
-        notification.show();
+        notify(trayNotice(now, name()));
     }
 
     /** In the tray with nothing left going, and nothing to stay for: quit, as the app would have when its window closed. */
@@ -245,6 +246,7 @@ function createTray({ options, name, main, reopen, log }) {
         mainCreated,
         listen,
         open,
+        notify,
         settleSoon,
         /** The app's work changed: the icon says so, and the app quits if it's in the tray with nothing left. */
         update() {

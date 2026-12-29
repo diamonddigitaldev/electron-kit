@@ -118,6 +118,7 @@ function registerPreload(ses) {
  *   windows: { createMain(options: object): Electron.BrowserWindow, main(): Electron.BrowserWindow | null },
  *   files: { open(paths: string[]): void },
  *   updater: { setProxy(config: { proxyRules: string, proxyBypassRules?: string } | null): Promise<void> },
+ *   notify(what: { title: string, body: string }): void,
  *   tray: { update(): void, show(): void, hide(): void, readonly showing: boolean },
  *   primary: boolean,
  * }}
@@ -133,7 +134,8 @@ function registerPreload(ses) {
  *   windows.createMain() makes the main window (windows.js).
  *   files.open() hands the page files from the app's own menu.
  *   updater.setProxy() sends every update request through a proxy, or as
- *   the app was launched again with null (updater.js). tray.update() says
+ *   the app was launched again with null (updater.js). notify() shows a
+ *   notification whose click opens the main window (notify.js). tray.update() says
  *   the app's work changed; tray.show() goes to the tray with no window
  *   closed, and tray.hide() takes the icon away (tray.js). primary is
  *   false in a second launch, which is quitting.
@@ -268,6 +270,7 @@ function start(config = {}) {
         windows: { createMain: windows.createMain, main: windows.main },
         files: { open: files.open },
         updater: { setProxy: updates.setProxy },
+        notify: tray.notify,
         tray: {
             update: tray.update,
             show: tray.show,

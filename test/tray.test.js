@@ -129,10 +129,31 @@ test("a notification says it's still running, the first time in a run only", asy
     assert.equal(notifications.length, 1);
 });
 
-test("the notification's words agree with the count", () => {
-    assert.match(trayNotice({ count: 1, noun: "upload" }, "App").body, /^1 upload goes on/);
-    assert.match(trayNotice({ count: 2, noun: "upload" }, "App").body, /^2 uploads go on/);
-    assert.match(trayNotice({ count: 2, noun: ["copy", "copies"] }, "App").body, /^2 copies go on/);
+test("the notification's words agree with the count, and on Linux name no tray", () => {
+    const notice = (count, noun, platform) => trayNotice({ count, noun }, "App", platform);
+    assert.deepEqual(notice(1, "upload", "win32"), { title: "Still Running in the Tray", body: "1 upload goes on in the background. Open or quit App from its tray icon." });
+    assert.deepEqual(notice(2, ["copy", "copies"], "win32"), { title: "Still Running in the Tray", body: "2 copies go on in the background. Open or quit App from its tray icon." });
+    assert.deepEqual(notice(1, "upload", "linux"), { title: "Still Running in the Background", body: "1 upload goes on. Open App again to see it or quit." });
+    assert.deepEqual(notice(2, "upload", "linux"), { title: "Still Running in the Background", body: "2 uploads go on. Open App again to see them or quit." });
+});
+
+test("kit.notify() shows a notification whose click brings the main window back, with or without a tray", async () => {
+    for (const config of [{}, { tray: { icon: ICON, status: () => ({ count: 0 }) } }]) {
+        const { main, notifications, created } = loadMain();
+        const kit = main.start(config);
+        await kit.ready;
+        const win = kit.windows.createMain(MAIN_OPTIONS);
+        win.state.minimized = true;
+        kit.notify({ title: "3 Conversions Finished", body: "2 succeeded, 1 failed." });
+        assert.deepEqual(notifications.map(({ options, shown }) => ({ ...options, shown })), [{ title: "3 Conversions Finished", body: "2 succeeded, 1 failed.", shown: true }]);
+        notifications[0].emit("click");
+        assert.deepEqual([win.isMinimized(), win.isVisible(), win.state.focused], [false, true, true]);
+        win.closeNow();
+        notifications[0].emit("click");
+        assert.equal(created.length, 2, "made again, as it has gone");
+        for (const what of [undefined, { title: "x" }, { title: "", body: "y" }, { title: "x", body: 3 }]) assert.throws(() => kit.notify(what), /kit\.notify\(\): (title|body) must be/);
+        assert.equal(notifications.length, 1);
+    }
 });
 
 test("update() redraws the icon, and once nothing is going the app quits, after the code that said so has returned", async () => {

@@ -1,6 +1,6 @@
 # The Main Process
 
-What `start()` does in the main process: the main window, the system tray, isolated sessions, one instance and the files an app is opened with, the settings, the log and the menu.
+What `start()` does in the main process: the main window, the system tray and notifications, isolated sessions, one instance and the files an app is opened with, the settings, the log and the menu.
 
 [All the docs](README.md)
 
@@ -65,7 +65,8 @@ jobs.on("change", () => kit.tray.update());
   the tray shows. Give counts only, never a file's name. With a `count` of 0 the other two aren't needed.
 - **`kit.tray.update()`** says the app's work changed. Call it on every change, the last one included: it's how
   the app quits once its work ends in the tray.
-- **A notification** says the app is still running, the first time in each run.
+- **A notification** says the app is still running, the first time in each run. On Linux it says to open the app
+  again, which works whether or not the desktop has a tray.
 - The window is only hidden, so its page carries on as it was. It comes back from the icon, from the
   notification, or when the app is opened again, and the icon goes.
 
@@ -101,6 +102,14 @@ The rest is for apps that need it:
 > [!NOTE]
 > Some Linux desktops show no tray, such as GNOME without an extension, and Electron can't tell an app so. The
 > work goes on there too, and opening the app again brings the window back.
+
+**When something ends unseen,** `kit.notify({ title, body })` shows a notification, and a click on it brings the
+main window back, or does what the tray's `open()` does. It works without the `tray` option too. Show one before
+calling `update()`, or keep `stays()` true until it's shown, as the app may quit:
+
+```js
+kit.notify({ title: "3 Conversions Finished", body: "2 succeeded, 1 failed." });
+```
 
 If another of the app's windows is open as the work ends, only the hidden main window closes. macOS does the
 same, as an app stays there until it's quit.
