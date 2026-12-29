@@ -39,7 +39,8 @@ in the middle. It works with `btn-sm`, in an input group and in the kit's cards.
 > measures boxes misses it.
 
 Text that wraps avoids leaving one word alone on its last line: `kit.css` sets `text-wrap-style: pretty` on the page, so
-an app's own text has it too. Text boxes don't, as their lines would move while someone types.
+an app's own text has it too. Text boxes don't, as their lines would move while someone types. A toast's
+button may still sit alone on its last line.
 
 ## Toasts
 

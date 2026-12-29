@@ -629,6 +629,9 @@
     /** The most rows a toast's detail list shows; a last row says how many more there are. */
     const TOAST_DETAIL_LIMIT = 50;
 
+    /** The most characters the last two words of a toast's message have, to go to the next line together. */
+    const TOAST_PAIR_LIMIT = 40;
+
     /** A number for each toast's detail list, so its button can name it. */
     let toastDetails = 0;
 
@@ -665,6 +668,15 @@
             button.setAttribute("aria-expanded", String(open));
             button.textContent = open ? "Hide" : label;
         });
+        // The button may be alone on the last line, but no word of the message is: its last two stay
+        // together, and none is brought down to join the button. Not a pair with a long name in it,
+        // which would only take more lines, nor one with no words before it, which has nowhere to go.
+        const [last] = body.textContent.match(/\S+\s+\S+\s*$/) ?? [];
+        if (last) {
+            const before = body.textContent.slice(0, -last.length);
+            const together = before.trim() !== "" && last.trim().length <= TOAST_PAIR_LIMIT;
+            body.replaceChildren(before, el("span", { className: `toast-message-end${together ? " together" : ""}`, text: last }));
+        }
         body.append(" ", button);
     }
 

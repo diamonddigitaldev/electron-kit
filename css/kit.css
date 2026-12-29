@@ -1071,6 +1071,20 @@ textarea,
     grid-area: 2 / 2;
 }
 
+/* With a button after the message, only the message's own words count: its
+   last two move to the next line together, and wrap only where there's no
+   room for both. The button goes wherever it then fits. */
+.toast-body:has(> .toast-message-end) {
+    text-wrap-style: auto;
+}
+
+/* Never on the message's first line and wrapped: its trim would measure from
+   the last line, and draw the others above the toast. */
+.toast-message-end.together {
+    display: inline-block;
+    max-width: 100%;
+}
+
 .toast-close {
     display: flex;
     flex-shrink: 0;
