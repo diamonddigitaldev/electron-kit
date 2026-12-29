@@ -1,0 +1,148 @@
+"use strict";
+
+// The system tray, in real Electron: the demo's window closed with sample
+// work going hides, and its icon shows; its Open, a click and a second launch
+// bring the window back; the demo quits as the work ends, or from the icon's
+// Quit, and leaves no process behind.
+//
+// The icon and the notification are watched where the kit makes them, in the
+// main process. The notification isn't shown for real, so a run leaves
+// nothing in the machine's notification centre.
+
+const { test, expect } = require("./helpers/demo");
+
+/** Watch the demo's tray icons and notifications, from before it makes any. */
+const watch = (demo) => demo.app.evaluate(({ Tray, Notification }) => {
+    globalThis.seen = { tooltip: null, menu: null, tray: null, destroyed: 0, notices: [] };
+    const { seen } = globalThis;
+    const { setToolTip, setContextMenu, destroy } = Tray.prototype;
+    Tray.prototype.setToolTip = function (tooltip) {
+        seen.tooltip = tooltip;
+        return setToolTip.call(this, tooltip);
+    };
+    Tray.prototype.setContextMenu = function (menu) {
+        Object.assign(seen, { tray: this, menu });
+        return setContextMenu.call(this, menu);
+    };
+    Tray.prototype.destroy = function () {
+        seen.destroyed += 1;
+        return destroy.call(this);
+    };
+    Notification.prototype.show = function () {
+        seen.notices.push({ title: this.title, body: this.body });
+    };
+});
+
+const startWork = (demo) => demo.app.evaluate(() => globalThis.demoWork.start());
+const finishWork = (demo) => demo.app.evaluate(() => globalThis.demoWork.finish());
+
+/** Close the main window, as its close button does. */
+const closeWindow = (demo) => demo.app.evaluate(() => globalThis.demoKit.windows.main().close());
+
+/** Click an item of the icon's menu. */
+const clickItem = (demo, label) => demo.app.evaluate((_electron, label) => {
+    // The app may quit as it's clicked, before the answer is back.
+    const item = globalThis.seen.menu.items.find((item) => item.label === label);
+    setTimeout(() => item.click(), 50);
+}, label);
+
+const facts = (demo) => demo.app.evaluate(() => {
+    const { seen, demoKit } = globalThis;
+    return {
+        visible: demoKit.windows.main()?.isVisible() ?? null,
+        showing: demoKit.tray.showing,
+        tooltip: seen.tooltip,
+        labels: seen.menu?.items.map((item) => item.label) ?? null,
+        destroyed: seen.destroyed,
+        notices: seen.notices,
+    };
+});
+
+/** The demo's exit code, once it has quit by itself. */
+function exitOf(demo) {
+    const child = demo.app.process();
+    return new Promise((resolve) => {
+        if (child.exitCode !== null) resolve(child.exitCode);
+        else child.once("exit", resolve);
+    });
+}
+
+test("closed with work going, the window hides to the tray with its page kept, and Open, a click and a second launch bring it back", async ({ demo }) => {
+    const page = await demo.mainWindow();
+    await watch(demo);
+    await page.evaluate(() => {
+        window.stillHere = true;
+    });
+    await startWork(demo);
+    await closeWindow(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({
+        visible: false,
+        showing: true,
+        tooltip: "electron-kit Demo: 1 Running",
+        labels: ["Open electron-kit Demo", "1 Running", "", "Quit"],
+    });
+    expect((await facts(demo)).notices, "one notification").toHaveLength(1);
+
+    const ways = [
+        () => clickItem(demo, "Open electron-kit Demo"),
+        () => demo.app.evaluate(() => void globalThis.seen.tray.emit("click")),
+        async () => expect(await demo.launchSecond([])).toBe(0),
+    ];
+    for (const [i, way] of ways.entries()) {
+        await way();
+        await expect.poll(() => facts(demo)).toMatchObject({ visible: true, showing: false, destroyed: i + 1 });
+        expect(await page.evaluate(() => window.stillHere)).toBe(true);
+        await closeWindow(demo);
+        await expect.poll(() => facts(demo)).toMatchObject({ visible: false, showing: true });
+    }
+    expect((await facts(demo)).notices, "no second notification").toHaveLength(1);
+});
+
+test("in the tray, the icon follows the work, and the demo quits as the last of it ends", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    await startWork(demo);
+    await startWork(demo);
+    await closeWindow(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({ showing: true, tooltip: "electron-kit Demo: 2 Running" });
+    await finishWork(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({ showing: true, tooltip: "electron-kit Demo: 1 Running" });
+    const exit = exitOf(demo);
+    await finishWork(demo).catch(() => {});
+    expect(await exit).toBe(0);
+});
+
+test("Quit from the tray quits with work going", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    await startWork(demo);
+    await closeWindow(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({ showing: true });
+    const exit = exitOf(demo);
+    await clickItem(demo, "Quit").catch(() => {});
+    expect(await exit).toBe(0);
+});
+
+test("a quit the app holds back leaves the tray working; the next one quits", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    await startWork(demo);
+    await demo.app.evaluate(({ app }) => {
+        app.once("before-quit", (event) => event.preventDefault());
+        app.quit();
+    });
+    await closeWindow(demo);
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: false, showing: true });
+    const exit = exitOf(demo);
+    await clickItem(demo, "Quit").catch(() => {});
+    expect(await exit).toBe(0);
+});
+
+test("with nothing going, closing the window quits, with no icon", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    expect((await facts(demo)).showing).toBe(false);
+    const exit = exitOf(demo);
+    await closeWindow(demo).catch(() => {});
+    expect(await exit).toBe(0);
+});

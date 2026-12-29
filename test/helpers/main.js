@@ -75,11 +75,22 @@ function fakeNativeTheme() {
     return theme;
 }
 
+/** An event a listener can prevent, as Electron's are. */
+function preventable() {
+    return {
+        defaultPrevented: false,
+        preventDefault() {
+            this.defaultPrevented = true;
+        },
+    };
+}
+
 /** A window that records what's sent to its page. */
-function fakeWindow({ destroyed = false, focused = false } = {}) {
+function fakeWindow({ destroyed = false, focused = false, visible = false } = {}) {
     const sent = [];
     return {
         sent,
+        isVisible: () => visible,
         destroyed,
         focused,
         isDestroyed() {
@@ -142,6 +153,41 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
     const store = fakeElectronStore(stored);
     const calls = { quit: 0, appUserModelId: null, lock: 0 };
     const created = [];
+    const trays = [];
+    const notifications = [];
+
+    /** A tray icon: its tooltip, its menu's template, and whether it has been taken away. */
+    class FakeTray extends EventEmitter {
+        constructor(image) {
+            super();
+            Object.assign(this, { image, tooltip: null, menu: null, destroyed: false });
+            trays.push(this);
+        }
+        setToolTip(tooltip) {
+            this.tooltip = tooltip;
+        }
+        setContextMenu(menu) {
+            this.menu = menu.template;
+        }
+        destroy() {
+            this.destroyed = true;
+        }
+    }
+
+    /** A notification: what it says, and whether it was shown. */
+    class FakeNotification extends EventEmitter {
+        constructor(options) {
+            super();
+            Object.assign(this, { options, shown: false });
+            notifications.push(this);
+        }
+        show() {
+            this.shown = true;
+        }
+        static isSupported() {
+            return true;
+        }
+    }
 
     /** A BrowserWindow: it records how it was made, what it loaded and sent, and emits its events when told to. */
     class FakeBrowserWindow extends EventEmitter {
@@ -189,13 +235,25 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
         }
         show() {
             this.state.shown = true;
+            this.emit("show");
+        }
+        hide() {
+            this.state.shown = false;
+        }
+        isVisible() {
+            return this.state.shown && !this.state.destroyed;
         }
         focus() {
             this.state.focused = true;
         }
-        /** Close it as a person would: close, then closed, then gone. */
+        close() {
+            this.closeNow();
+        }
+        /** Close it as a person would: close, then, unless that's prevented, closed, then gone. */
         closeNow() {
-            this.emit("close");
+            const event = preventable();
+            this.emit("close", event);
+            if (event.defaultPrevented) return;
             this.state.destroyed = true;
             windows.splice(windows.indexOf(this), 1);
             this.emit("closed");
@@ -240,6 +298,11 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
             },
         },
         BrowserWindow: FakeBrowserWindow,
+        Tray: FakeTray,
+        Notification: FakeNotification,
+        nativeImage: {
+            createFromPath: (file) => ({ file, resize: (size) => ({ file, size }) }),
+        },
         screen: {
             getAllDisplays: () => displays,
         },
@@ -302,10 +365,10 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
         for (const key of Object.keys(require.cache)) {
             if (key.startsWith(path.dirname(MAIN) + path.sep)) delete require.cache[key];
         }
-        return { main: require(MAIN), electron, handlers, fakeSession, openWindow, eventFrom, opened, menus, stored, storeCounts: store.counts, calls, created, listeners };
+        return { main: require(MAIN), electron, handlers, fakeSession, openWindow, eventFrom, opened, menus, stored, storeCounts: store.counts, calls, created, listeners, trays, notifications };
     } finally {
         Module._load = load;
     }
 }
 
-module.exports = { loadMain, appPage, fakeAutoUpdater, APP_PATH };
+module.exports = { loadMain, appPage, fakeAutoUpdater, preventable, APP_PATH };

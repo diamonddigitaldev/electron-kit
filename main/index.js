@@ -28,7 +28,9 @@
 // its page (instance.js). kit.sessions.isolated() makes a session without the
 // kit's bridge, for a window such as a hidden transfer renderer, whose own
 // channels kit.ipc.handle() answers there only (sessions.js). It keeps
-// Developer Tools out of a packaged app (dev-tools.js).
+// Developer Tools out of a packaged app (dev-tools.js). With the tray option,
+// the app keeps working in the system tray while its window is closed
+// (tray.js).
 
 const path = require("path");
 const { app, BrowserWindow, session } = require("electron");
@@ -43,6 +45,7 @@ const sessions = require("./sessions");
 const shell = require("./shell");
 const store = require("./store");
 const theme = require("./theme");
+const traying = require("./tray");
 const updater = require("./updater");
 const version = require("./version");
 const windowing = require("./windows");
@@ -82,6 +85,7 @@ function registerPreload(ses) {
  *   openExternal?: { allow: string[] },
  *   menu?: { items?: Electron.MenuItemConstructorOptions[] },
  *   updates?: { checkOnLaunch?: boolean } | boolean,
+ *   tray?: { icon: string, status: () => { count: number, noun?: string | [string, string], line?: string }, stays?: () => boolean, closing?: () => boolean | void, open?: () => void, quit?: () => void },
  * }} [config]
  *   updates: the app updates itself, from the update server electron-builder
  *   wrote into it (updater.js). Without it there's no updater. log: "file"
@@ -98,7 +102,13 @@ function registerPreload(ses) {
  *   launch the app's own to handle, whose files aren't taken.
  *   openExternal.allow: the sites the page's links may open on, beside the
  *   links the kit shows from this config; any http(s) link without it
- *   (shell.js).
+ *   (shell.js). tray: closing the main window with work going hides it, and
+ *   the app goes on in the system tray (tray.js). icon: the icon's path
+ *   without its extension. status: how many are going, what they are and the
+ *   line the tray shows. stays: true while the app has something to stay for
+ *   with nothing going. closing: heard first as the window closes; false
+ *   keeps it open. open and quit: what the tray's Open and Quit do, in place
+ *   of showing the main window and quitting.
  * @returns {{
  *   ready: Promise<void>,
  *   settings: { get(): object, set(changes: object): object, onChange(listener: (changes: object, after: object, how: { from: "page" | "main" }) => void): () => void },
@@ -108,6 +118,7 @@ function registerPreload(ses) {
  *   windows: { createMain(options: object): Electron.BrowserWindow, main(): Electron.BrowserWindow | null },
  *   files: { open(paths: string[]): void },
  *   updater: { setProxy(config: { proxyRules: string, proxyBypassRules?: string } | null): Promise<void> },
+ *   tray: { update(): void, show(): void, hide(): void, readonly showing: boolean },
  *   primary: boolean,
  * }}
  *   ready resolves once the app is ready, the shared preload is registered and
@@ -122,7 +133,9 @@ function registerPreload(ses) {
  *   windows.createMain() makes the main window (windows.js).
  *   files.open() hands the page files from the app's own menu.
  *   updater.setProxy() sends every update request through a proxy, or as
- *   the app was launched again with null (updater.js). primary is
+ *   the app was launched again with null (updater.js). tray.update() says
+ *   the app's work changed; tray.show() goes to the tray with no window
+ *   closed, and tray.hide() takes the icon away (tray.js). primary is
  *   false in a second launch, which is quitting.
  */
 function start(config = {}) {
@@ -133,6 +146,7 @@ function start(config = {}) {
     if (config.singleInstance !== undefined && typeof config.singleInstance !== "boolean") throw new Error("kit.start(): singleInstance must be true or false.");
     instance.checkAppId(config.appId);
     const except = instance.checkFiles(config.files);
+    const trayOptions = traying.checkTray(config.tray);
 
     // One instance, before anything else: a second launch hands its argv over
     // and quits, and writes nothing. Its log is the console's only, or it
@@ -176,7 +190,16 @@ function start(config = {}) {
     const isolation = sessions.createSessions({ preloadId: PRELOAD_ID });
     let windows = null;
     const files = instance.createFiles({ files: except !== null, except: except ?? [], main: () => windows.main(), log });
-    windows = windowing.createWindows({ bounds: settings.bounds, devTools: !app.isPackaged, onMainCreated: files.mainCreated });
+    const tray = traying.createTray({ options: trayOptions, name: () => config.name ?? app.getName(), main: () => windows.main(), reopen: () => windows.reopen(), log });
+    windows = windowing.createWindows({
+        bounds: settings.bounds,
+        devTools: !app.isPackaged,
+        onMainCreated: (win) => {
+            files.mainCreated(win);
+            tray.mainCreated(win);
+        },
+    });
+    tray.listen();
     files.listen({ isPackaged: app.isPackaged, appPath: app.getAppPath() });
 
     /**
@@ -215,12 +238,14 @@ function start(config = {}) {
     devTools.keepDevToolsClosed(app);
 
     // The app quits with its last window, bar on macOS, where it stays until it's quit, and
-    // makes its main window again when it's activated with none.
+    // makes its main window again when it's activated with none. In the tray, it goes on.
     app.on("window-all-closed", () => {
-        if (process.platform !== "darwin") app.quit();
+        if (tray.showing) tray.settleSoon();
+        else if (process.platform !== "darwin") app.quit();
     });
     app.on("activate", () => {
-        if (BrowserWindow.getAllWindows().length === 0) windows.reopen();
+        if (tray.showing) tray.open();
+        else if (BrowserWindow.getAllWindows().length === 0) windows.reopen();
     });
 
     // A second launch is quitting: its ready never comes, so the app makes no window there.
@@ -243,6 +268,14 @@ function start(config = {}) {
         windows: { createMain: windows.createMain, main: windows.main },
         files: { open: files.open },
         updater: { setProxy: updates.setProxy },
+        tray: {
+            update: tray.update,
+            show: tray.show,
+            hide: tray.hide,
+            get showing() {
+                return tray.showing;
+            },
+        },
         primary,
     };
 }

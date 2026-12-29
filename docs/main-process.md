@@ -1,6 +1,6 @@
 # The Main Process
 
-What `start()` does in the main process: the main window, isolated sessions, one instance and the files an app is opened with, the settings, the log and the menu.
+What `start()` does in the main process: the main window, the system tray, isolated sessions, one instance and the files an app is opened with, the settings, the log and the menu.
 
 [All the docs](README.md)
 
@@ -30,7 +30,8 @@ kit.windows.createMain({
 - **One main window:** asked for again while it's open, it's restored, shown and focused.
 - `kit.windows.main()` is the main window, or `null`.
 - The app quits when its last window closes, bar on macOS, where an app stays until it's quit and its main
-  window is made again when it's activated with none.
+  window is made again when it's activated with none. An app with work to finish can go on in
+  [the system tray](#the-system-tray).
 
 A secondary window has no menu of its own (`win.removeMenu()`); the house menu belongs to the main window.
 
@@ -39,6 +40,70 @@ from Google as each session starts, even when every window has spell checking of
 person's address and language. `start()` gives every session, the default one and every partition, no
 spell-check languages as it's made, so there's nothing to download. An app that wants spell checking sets its
 languages itself, from a dictionary source of its own.
+
+## The System Tray
+
+With `start({ tray })`, an app keeps working while its window is closed. Closing the main window with work
+going hides it, and the app's icon shows in the tray: Windows' notification area, or a Linux desktop's tray.
+With nothing going, closing the window quits the app as it does without a tray.
+
+```js
+const kit = require("@diamonddigitaldev/electron-kit/main").start({
+    tray: {
+        icon: path.join(__dirname, "assets", "diamondfileconverter"),   // .ico on Windows, .png elsewhere
+        status: () => ({ count: jobs.going, noun: "conversion", line: "1 Converting · 2 Queued" }),
+    },
+});
+
+jobs.on("change", () => kit.tray.update());
+```
+
+- **The icon's menu** is `Open <app>`, the line, and `Quit`. Its tooltip is the app's name and the line. On
+  Windows a click on the icon opens the window too. The app's name is `start()`'s `name`, or its product name.
+- **`status()`** says what's going. `count` is how many, with everything that should keep the app running in it:
+  running, paused and queued. `noun` is what they are, or `[one, many]` where an "s" won't do. `line` is what
+  the tray shows. Give counts only, never a file's name. With a `count` of 0 the other two aren't needed.
+- **`kit.tray.update()`** says the app's work changed. Call it on every change, the last one included: it's how
+  the app quits once its work ends in the tray.
+- **A notification** says the app is still running, the first time in each run.
+- The window is only hidden, so its page carries on as it was. It comes back from the icon, from the
+  notification, or when the app is opened again, and the icon goes.
+
+**When the work ends** in the tray the app quits, as it would have when its window closed. The end is judged
+after the code that called `update()` has returned. If there's something to stay for with nothing going, say so
+with `stays()`, and call `update()` when that changes:
+
+```js
+stays: () => notifying > 0 || (process.platform === "linux" && uploads.some((upload) => upload.link)),
+```
+
+> [!IMPORTANT]
+> On Linux, text an app copied leaves the clipboard when the app quits. An app that copies something as its work
+> ends should stay in the tray there until it's opened or quit.
+
+**Quitting** never hides the window, whether it's from the tray, the menu's Exit or the system. The app stops its
+own work, as it does without a tray. If it holds `before-quit` back to clean up first:
+
+- Call `kit.tray.hide()`, so the icon goes at once.
+- Have `status()` give a `count` of 0 from then on, so closing the window doesn't hide it.
+- If it won't quit after all, show the window. Closing it hides it again as before.
+
+The rest is for apps that need it:
+
+| Option or call | What it's for |
+|---|---|
+| `closing()` | Heard first when the window is closed, before `status()`. Stop there what ends with the window, such as a question it's asking. Return `false` to keep the window open. |
+| `open()` | What Open does, in place of showing the main window. An app that can be in the tray before it has made a window needs one. |
+| `quit()` | What Quit does, in place of `app.quit()`, such as asking first. |
+| `kit.tray.show()` | Go to the tray with no window closed, for a launch that only does some work. It shows no notification. |
+| `kit.tray.showing` | Whether the icon is there. |
+
+> [!NOTE]
+> Some Linux desktops show no tray, such as GNOME without an extension, and Electron can't tell an app so. The
+> work goes on there too, and opening the app again brings the window back.
+
+If another of the app's windows is open as the work ends, only the hidden main window closes. macOS does the
+same, as an app stays there until it's quit.
 
 ## Isolated Sessions
 
