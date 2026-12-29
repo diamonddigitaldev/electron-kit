@@ -24,8 +24,8 @@
 //   hides again as before if so.
 //
 // Electron can't tell an app whether a Linux desktop shows its icon. Opening
-// the app again always brings the window back (instance.js), so that's what
-// the notification says there.
+// the app again always brings the window back (instance.js), or opens it if
+// there's none, so that's what the notification says there.
 
 const fs = require("fs");
 const { app, BrowserWindow, Menu, Tray, nativeImage } = require("electron");
@@ -107,7 +107,6 @@ function createTray({ options, name, main, reopen, log }) {
     // The app was asked to quit since it went to the tray. One that held before-quit back to clean up isn't asked
     // again as its cancelled work ends.
     let asked = false;
-    let judging = false;
 
     const status = () => checkStatus(options.status());
 
@@ -169,14 +168,17 @@ function createTray({ options, name, main, reopen, log }) {
 
     /** In the tray with nothing left going, and nothing to stay for: quit, as the app would have when its window closed. */
     function settle() {
-        judging = false;
-        if (!icon || quitting || asked || status().count > 0 || options.stays?.()) return;
+        if (!icon || asked || status().count > 0 || options.stays?.()) return;
         const win = main();
         const others = BrowserWindow.getAllWindows().some((other) => other !== win && !other.isDestroyed() && other.isVisible());
         if (others || process.platform === "darwin") {
             // Another window is open, or it's macOS: only the main one goes, and the app quits as it does without a tray.
-            leave();
-            win?.close();
+            // The icon stays until it has gone: a window that refuses to close would be hidden with no way back.
+            if (!win) leave();
+            else {
+                win.once("closed", leave);
+                win.close();
+            }
             return;
         }
         log?.info("Nothing is left going in the tray: Quitting.");
@@ -184,27 +186,30 @@ function createTray({ options, name, main, reopen, log }) {
         app.quit();
     }
 
-    function settleSoon() {
-        if (judging) return;
-        judging = true;
-        setImmediate(settle);
+    const settleSoon = () => setImmediate(settle);
+
+    /** Any window, or its page, that stops itself closing has stopped the app quitting too. */
+    function windowCreated(win) {
+        const stillQuitting = (stopped) => {
+            const quit = quits;
+            setImmediate(() => {
+                if (quit === quits && stopped()) quitting = asked = false;
+            });
+        };
+        win.on("close", (event) => {
+            if (quitting) stillQuitting(() => event.defaultPrevented);
+        });
+        // For a page's beforeunload, preventDefault() lets the window close.
+        win.webContents.on("will-prevent-unload", (event) => {
+            if (quitting) stillQuitting(() => !event.defaultPrevented);
+        });
     }
 
     /** A main window was made: closing it with work going hides it, and the icon goes whenever it shows. */
     function mainCreated(win) {
         if (!options) return;
-        // Whatever stops a window closing has stopped the app quitting too.
-        const stillQuitting = (stopped) => {
-            const quit = quits;
-            setImmediate(() => {
-                if (quit === quits && stopped()) quitting = false;
-            });
-        };
         win.on("close", (event) => {
-            if (quitting) {
-                stillQuitting(() => event.defaultPrevented);
-                return;
-            }
+            if (quitting) return;
             if (options.closing?.() === false) {
                 event.preventDefault();
                 return;
@@ -216,8 +221,6 @@ function createTray({ options, name, main, reopen, log }) {
             enter(now);
             tell(now);
         });
-        // For a page's beforeunload, preventDefault() lets the window close.
-        win.webContents.on("will-prevent-unload", (event) => stillQuitting(() => !event.defaultPrevented));
         win.on("show", leave);
         // One made already showing has had its show event.
         if (win.isVisible()) leave();
@@ -235,6 +238,7 @@ function createTray({ options, name, main, reopen, log }) {
                 if (quit === quits && event.defaultPrevented) quitting = false;
             });
         });
+        app.on("browser-window-created", (_event, win) => windowCreated(win));
         app.on("will-quit", leave);
     }
 

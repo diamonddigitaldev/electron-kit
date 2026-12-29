@@ -235,6 +235,12 @@ test("a quit that's held back, by the app, a window or its page, leaves closing 
             beforeQuit();
             win.closeNow();
         },
+        "another window": ({ electron, beforeQuit }) => {
+            const other = new electron.BrowserWindow({ show: false });
+            other.once("close", (event) => event.preventDefault());
+            beforeQuit();
+            other.closeNow();
+        },
         page: ({ win, beforeQuit }) => {
             beforeQuit();
             win.webContents.emit("will-prevent-unload", preventable());
@@ -248,6 +254,8 @@ test("a quit that's held back, by the app, a window or its page, leaves closing 
             running.win.closeNow();
             assert.equal(running.win.isDestroyed(), false, "the work would be lost");
             assert.equal(running.kit.tray.showing, true);
+            await running.now({ count: 0 });
+            assert.equal(running.calls.quit, 1, "and it still quits as the work ends");
         });
     }
 });
@@ -356,14 +364,73 @@ test("Open makes the main window again if it has gone, shown, and the icon goes"
     assert.equal(kit.tray.showing, false);
 });
 
-test("with another window open, the end of the work closes the hidden main window only", async () => {
-    const { win, now, openWindow, kit, calls } = await app();
-    openWindow({ visible: true });
+test("with another window open, the end of the work closes the hidden main window only; a hidden one, such as a worker's, doesn't count", async () => {
+    for (const show of [true, false]) {
+        const { win, now, electron, kit, calls } = await app();
+        new electron.BrowserWindow({ show });
+        win.closeNow();
+        await now({ count: 0 });
+        assert.equal(calls.quit, show ? 0 : 1);
+        assert.equal(win.isDestroyed(), show);
+        assert.equal(kit.tray.showing, !show);
+    }
+});
+
+test("a hidden main window that refuses to close as the work ends keeps its icon, the way back to it", async () => {
+    const { win, now, electron, kit, trays } = await app({ closing: () => !(win?.isVisible() === false) });
+    new electron.BrowserWindow({ show: true });
     win.closeNow();
     await now({ count: 0 });
-    assert.equal(calls.quit, 0);
+    assert.equal(win.isDestroyed(), false);
+    assert.equal(kit.tray.showing, true);
+    click(trays[0], "Open Demo App");
+    assert.equal(win.isVisible(), true);
+});
+
+test("in the tray with no window, a second launch opens one, unless the launch is the app's own to handle", async () => {
+    const loaded = loadMain();
+    let opened = 0;
+    const kit = loaded.main.start({ files: { except: ["--upload"] }, tray: { icon: ICON, status: () => GOING, open: () => opened++ } });
+    await kit.ready;
+    const launch = (...argv) => loaded.electron.app.emit("second-instance", {}, [process.execPath, ...argv]);
+    launch();
+    assert.equal(opened, 0, "not in the tray: the app is still starting, or quitting");
+    kit.tray.show();
+    launch("--upload");
+    assert.equal(opened, 0);
+    launch();
+    assert.equal(opened, 1);
+});
+
+test("a main window made already showing takes the icon away", async () => {
+    const { kit, trays } = await app({ window: false });
+    kit.tray.show();
+    kit.windows.createMain(MAIN_OPTIONS);
+    await turn();
+    assert.equal(trays[0].destroyed, true);
+});
+
+test("a Quit from the tray that a window refuses leaves the app to quit as its work ends", async () => {
+    const { win, electron, now, beforeQuit, calls } = await app();
+    const other = new electron.BrowserWindow({ show: false });
+    win.closeNow();
+    other.once("close", (event) => event.preventDefault());
+    beforeQuit();
+    other.closeNow();
+    await turn();
+    await now({ count: 0 });
+    assert.equal(calls.quit, 1);
+});
+
+test("a window that refuses the first quit doesn't undo a second that's let through", async () => {
+    const { win, beforeQuit } = await app();
+    win.once("close", (event) => event.preventDefault());
+    beforeQuit();
+    win.closeNow();
+    beforeQuit();
+    await turn();
+    win.closeNow();
     assert.equal(win.isDestroyed(), true);
-    assert.equal(kit.tray.showing, false);
 });
 
 test("on macOS the app goes on without its window as its work ends, and activating it opens the hidden window", async (t) => {

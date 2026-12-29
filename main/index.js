@@ -191,7 +191,7 @@ function start(config = {}) {
 
     const isolation = sessions.createSessions({ preloadId: PRELOAD_ID });
     let windows = null;
-    const files = instance.createFiles({ files: except !== null, except: except ?? [], main: () => windows.main(), log });
+    const files = instance.createFiles({ files: except !== null, except: except ?? [], main: () => windows.main(), noWindow: () => tray.showing && tray.open(), log });
     const tray = traying.createTray({ options: trayOptions, name: () => config.name ?? app.getName(), main: () => windows.main(), reopen: () => windows.reopen(), log });
     windows = windowing.createWindows({
         bounds: settings.bounds,

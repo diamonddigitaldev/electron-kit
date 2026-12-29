@@ -195,7 +195,7 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
             super();
             this.options = options;
             this.bounds = { x: options.x ?? 100, y: options.y ?? 100, width: options.width, height: options.height };
-            this.state = { destroyed: false, minimized: false, maximized: false, fullScreen: false, shown: false, focused: false, restored: 0 };
+            this.state = { destroyed: false, minimized: false, maximized: false, fullScreen: false, shown: options.show ?? true, focused: false, restored: 0 };
             this.loaded = null;
             const contents = new EventEmitter();
             contents.sent = [];
@@ -210,6 +210,7 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
             this.webContents = contents;
             created.push(this);
             windows.push(this);
+            electron.app.emit("browser-window-created", {}, this);
         }
         loadFile(file) {
             this.loaded = file;

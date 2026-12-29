@@ -67,8 +67,9 @@ jobs.on("change", () => kit.tray.update());
   the app quits once its work ends in the tray.
 - **A notification** says the app is still running, the first time in each run. On Linux it says to open the app
   again, which works whether or not the desktop has a tray.
-- The window is only hidden, so its page carries on as it was. It comes back from the icon, from the
-  notification, or when the app is opened again, and the icon goes.
+- The window is only hidden, so its page is as it was when it comes back: from the icon, from the
+  notification, or when the app is opened again. The icon goes then. Chromium slows a hidden page's timers, so an
+  app that works in its page, and not in main, sets `backgroundThrottling: false` in its `webPreferences`.
 
 **When the work ends** in the tray the app quits, as it would have when its window closed. The end is judged
 after the code that called `update()` has returned. If there's something to stay for with nothing going, say so
@@ -94,9 +95,9 @@ The rest is for apps that need it:
 | Option or call | What it's for |
 |---|---|
 | `closing()` | Heard first when the window is closed, before `status()`. Stop there what ends with the window, such as a question it's asking. Return `false` to keep the window open. |
-| `open()` | What Open does, in place of showing the main window. An app that can be in the tray before it has made a window needs one. |
+| `open()` | What Open does, in place of showing the main window. An app that can be in the tray before it has made a window needs one, and opening the app again calls it too. |
 | `quit()` | What Quit does, in place of `app.quit()`, such as asking first. |
-| `kit.tray.show()` | Go to the tray with no window closed, for a launch that only does some work. It shows no notification. |
+| `kit.tray.show()` | Go to the tray with no window closed, for a launch that only does some work. It shows no notification. The app quits at once if `count` is 0 and `stays()` isn't true, so start the work first. |
 | `kit.tray.showing` | Whether the icon is there. |
 
 > [!NOTE]

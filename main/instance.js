@@ -105,11 +105,13 @@ function takeLock() {
 
 /**
  * The files the app is asked to open, pushed to its main window's page.
- * @param {{ files: boolean, except?: string[], main: () => Electron.BrowserWindow | null, log?: { info(...args: unknown[]): void } }} options
+ * @param {{ files: boolean, except?: string[], main: () => Electron.BrowserWindow | null, noWindow?: () => void, log?: { info(...args: unknown[]): void } }} options
  *   files: whether the app takes files at all. except: the switches that make
  *   a launch the app's own to handle. main: its main window, or null.
+ *   noWindow: hears of a second launch when there's none, unless that launch
+ *   is the app's own to handle.
  */
-function createFiles({ files, except = [], main, log }) {
+function createFiles({ files, except = [], main, noWindow = () => {}, log }) {
     let pending = [];
     let timer = null;
     // The page of each main window that has loaded. Not webContents.isLoading(): that can still be true in
@@ -164,7 +166,7 @@ function createFiles({ files, except = [], main, log }) {
                 if (win.isMinimized()) win.restore();
                 win.show();
                 win.focus();
-            }
+            } else if (!isAppsOwn(argv)) noWindow();
             if (!isAppsOwn(argv)) queue(filePathsFromArgv(argv, { isPackaged, appPath }));
         });
         app.on("open-file", (event, filePath) => {

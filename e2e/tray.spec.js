@@ -138,6 +138,40 @@ test("a quit the app holds back leaves the tray working; the next one quits", as
     expect(await exit).toBe(0);
 });
 
+test("a quit that another window refuses leaves the tray working, and the demo quits as its work ends", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    await startWork(demo);
+    await demo.app.evaluate(({ app, BrowserWindow }) => {
+        const other = new BrowserWindow({ show: false });
+        other.once("close", (event) => event.preventDefault());
+        // The main window is made again if the quit closed it before the other refused.
+        app.quit();
+    });
+    await expect.poll(() => demo.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBeGreaterThan(0);
+    // Opening the demo again is how a person gets a window back, whichever order they closed in.
+    await demo.app.evaluate(() => globalThis.demoKit.windows.main() ?? globalThis.demoKit.tray.show());
+    await demo.app.evaluate(() => globalThis.demoKit.windows.main()?.close());
+    await expect.poll(() => facts(demo)).toMatchObject({ showing: true });
+    const exit = exitOf(demo);
+    await finishWork(demo).catch(() => {});
+    expect(await exit).toBe(0);
+});
+
+test("in the tray with no window, a second launch opens it", async ({ demo }) => {
+    await demo.mainWindow();
+    await watch(demo);
+    await demo.app.evaluate(() => {
+        // Its window goes without closing, and the demo is in the tray without one.
+        globalThis.demoWork.start();
+        globalThis.demoKit.windows.main().close();
+        globalThis.demoKit.windows.main().destroy();
+    });
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: null, showing: true });
+    expect(await demo.launchSecond([])).toBe(0);
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: true, showing: false });
+});
+
 test("with nothing going, closing the window quits, with no icon", async ({ demo }) => {
     await demo.mainWindow();
     await watch(demo);
