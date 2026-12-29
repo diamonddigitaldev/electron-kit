@@ -2691,10 +2691,18 @@
         /** Where the button was when the menu was last placed. */
         let placedAt = null;
 
-        /** Under the button, or over it where there's more room, its right edge on the button's where that fits. */
+        /** The button's corner radius as it's drawn: its roundest corner, as a group can square some, and at most half its height. */
+        function buttonRadius(height) {
+            const style = getComputedStyle(button);
+            const corners = [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius];
+            return Math.min(height / 2, Math.max(...corners.map(parseFloat)));
+        }
+
+        /** Under the button, or over it where there's more room, its right edge on the button's where that fits, and its corners the button's. */
         function place() {
             const at = button.getBoundingClientRect();
             placedAt = at;
+            menu.style.setProperty("--kit-menu-radius", `${buttonRadius(at.height)}px`);
             const width = menu.offsetWidth;
             const height = menu.scrollHeight + menu.offsetHeight - menu.clientHeight;
             const below = innerHeight - at.bottom - MENU_GAP - MENU_EDGE;

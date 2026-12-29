@@ -1801,7 +1801,7 @@ textarea,
 /* -- The menu button --------------------------------------------------------------
    kit.ui.menuButton(): an icon-only button, wider for its arrow, and its menu,
    a popover, so it's over everything and nothing it's in cuts it off. kit.js
-   places it. */
+   places it, and sets --kit-menu-radius to the button's own corners. */
 .kit-menu-button {
     display: inline-flex;
     flex: 0 0 auto;
@@ -1831,14 +1831,15 @@ fieldset:disabled .btn.kit-menu-toggle {
 }
 
 .kit-menu {
+    --kit-menu-padding: 0.25rem;
     position: fixed;
     inset: auto;
     width: min(264px, 100vw - 16px);
     margin: 0;
-    padding: 0.25rem;
+    padding: var(--kit-menu-padding);
     overflow: hidden auto;
     border: 1px solid var(--bs-border-color);
-    border-radius: var(--radius-card);
+    border-radius: var(--kit-menu-radius);
     background-color: var(--bs-body-bg);
     color: var(--bs-body-color);
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
@@ -1846,6 +1847,7 @@ fieldset:disabled .btn.kit-menu-toggle {
     user-select: none;
 }
 
+/* Its corners follow the menu's, in from its border and padding, and are never quite square. */
 .kit-menu-item {
     display: flex;
     align-items: center;
@@ -1853,7 +1855,7 @@ fieldset:disabled .btn.kit-menu-toggle {
     width: 100%;
     padding: 0.4rem 0.5rem;
     border: 0;
-    border-radius: var(--radius-control);
+    border-radius: max(2px, var(--kit-menu-radius) - 1px - var(--kit-menu-padding));
     background: none;
     color: inherit;
     font-size: 0.85rem;

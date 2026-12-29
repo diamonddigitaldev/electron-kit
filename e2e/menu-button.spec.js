@@ -457,6 +457,47 @@ test("it's whole at every edge of the window, at the smallest size too, below th
     }
 });
 
+test("its corners are its button's, whatever the button's size, its edge is on the button's, and a choice's corners are inside them", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await build(main);
+    const measure = () => main.evaluate(() => {
+        const button = document.querySelector("#made .kit-menu-toggle");
+        const menu = document.querySelector("#made .kit-menu");
+        const [at, box] = [button.getBoundingClientRect(), menu.getBoundingClientRect()];
+        const corners = (el) => {
+            const style = getComputedStyle(el);
+            return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius].map(parseFloat);
+        };
+        return { button: corners(button), menu: corners(menu), item: corners(menu.querySelector(".kit-menu-item"))[0], half: at.height / 2, left: box.left - at.left, right: box.right - at.right };
+    });
+    for (const [size, item] of [["btn-sm", 2], ["", 2], ["btn-lg", 3]]) {
+        await opener(main).evaluate((button, size) => {
+            button.classList.remove("btn-sm", "btn-lg");
+            if (size) button.classList.add(size);
+        }, size);
+        await opener(main).click();
+        const now = await measure();
+        expect(now.button[0], size).toBeGreaterThan(0);
+        expect(now.menu, size).toEqual(now.button);
+        expect(now.item, size).toBe(item);
+        expect(Math.abs(now.right), size).toBeLessThan(0.05);
+        await main.keyboard.press("Escape");
+    }
+
+    // One a group squared on its left, and one that's a pill.
+    await opener(main).evaluate((button) => { button.style.borderRadius = "0 6px 6px 0"; });
+    await opener(main).click();
+    expect((await measure()).menu).toEqual([6, 6, 6, 6]);
+    await opener(main).evaluate((button) => { button.style.borderRadius = "50rem"; });
+    await expect.poll(async () => { const now = await measure(); return now.menu[0] - now.half; }).toBeCloseTo(0, 1);
+    await main.keyboard.press("Escape");
+
+    // At the window's left there's no room to its left, so it's the left edges that meet.
+    await opener(main).evaluate((button) => { button.style.cssText = "position: fixed; left: 20px; top: 60px"; });
+    await opener(main).click();
+    expect(Math.abs((await measure()).left)).toBeLessThan(0.05);
+});
+
 test("in a scrolling list it isn't cut off; as the list grows above it, it stays by its button", async ({ demo }) => {
     const main = await demo.mainWindow();
     await build(main);
@@ -638,7 +679,7 @@ test("a choice's words wrap on even lines, with no word alone on the last", asyn
     const main = await demo.mainWindow();
     // A word longer each time, so at some length, lines that were simply filled would leave one alone.
     const words = "Anyone who has the link can open it here until it closes or you stop it".split(" ");
-    const choices = words.slice(8).map((_, i) => ({ value: `${i}`, icon: "lock", name: `Choice ${i}`, help: words.slice(0, 9 + i).join(" ") }));
+    const choices = words.map((_, i) => ({ value: `${i}`, icon: "lock", name: `Choice ${i}`, help: words.slice(0, 1 + i).join(" ") }));
     await build(main, { choices, value: "0" });
     await opener(main).click();
     const lastLines = (wrap) => menuOf(main).evaluate((menu, wrap) => [...menu.querySelectorAll(".kit-menu-help")].map((help) => {
