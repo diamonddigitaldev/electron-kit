@@ -1890,9 +1890,11 @@ fieldset:disabled .btn.kit-menu-toggle {
     overflow-wrap: anywhere;
 }
 
+/* Where they wrap, on even lines, so no word is left alone on the last. */
 .kit-menu-name,
 .kit-menu-help {
     display: block;
+    text-wrap: balance;
 }
 
 .kit-menu-help {

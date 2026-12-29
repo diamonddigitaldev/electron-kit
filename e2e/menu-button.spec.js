@@ -634,6 +634,32 @@ test("under forced colours the menu has an edge, what's hovered is outlined, and
     expect(look).toEqual({ edge: "solid", hovered: true, others: "none", grey: true, faded: "1" });
 });
 
+test("a choice's words wrap on even lines, with no word alone on the last", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    // A word longer each time, so at some length, lines that were simply filled would leave one alone.
+    const words = "Anyone who has the link can open it here until it closes or you stop it".split(" ");
+    const choices = words.slice(8).map((_, i) => ({ value: `${i}`, icon: "lock", name: `Choice ${i}`, help: words.slice(0, 9 + i).join(" ") }));
+    await build(main, { choices, value: "0" });
+    await opener(main).click();
+    const lastLines = (wrap) => menuOf(main).evaluate((menu, wrap) => [...menu.querySelectorAll(".kit-menu-help")].map((help) => {
+        if (wrap) help.style.textWrap = wrap;
+        const lines = new Map();
+        for (const { index, 0: word } of help.textContent.matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(help.firstChild, index);
+            range.setEnd(help.firstChild, index + word.length);
+            const top = Math.round(range.getBoundingClientRect().top);
+            lines.set(top, (lines.get(top) ?? 0) + 1);
+        }
+        const counts = [...lines.values()];
+        return { lines: counts.length, last: counts.at(-1) };
+    }), wrap);
+    const alone = ({ lines, last }) => lines > 1 && last === 1;
+    expect((await lastLines()).filter(alone)).toEqual([]);
+    // Filled, at least one is left alone, or this would prove nothing.
+    expect((await lastLines("wrap")).some(alone)).toBe(true);
+});
+
 test.describe("its icons, at 4x", () => {
     test.use({ demoSwitches: ["--force-device-scale-factor=4", "--disable-lcd-text"] });
 
@@ -641,7 +667,7 @@ test.describe("its icons, at 4x", () => {
         const main = await demo.mainWindow();
         await main.emulateMedia({ reducedMotion: "reduce" });
         // Circles, so the middle is the glyph's own.
-        await build(main, { choices: [{ value: "a", icon: "circle", name: "H" }, { value: "b", icon: "circle", name: "H", help: "H" }] });
+        await build(main, { choices: [{ value: "a", icon: "circle", name: "H" }, { value: "b", icon: "circle", name: "H", help: "H" }], value: "a" });
         for (const theme of ["light", "dark"]) {
             await demo.useTheme(main, theme);
             const box = await opener(main).boundingBox();
@@ -655,7 +681,7 @@ test.describe("its icons, at 4x", () => {
             expect(Math.abs(await drawnMiddle(main, item.locator(".kit-menu-icon")) - name), `${theme}: a choice's icon`).toBeLessThanOrEqual(0.5);
             // Two lines: the icon is level with the middle of both.
             const two = menuOf(main).getByRole("menuitemradio").nth(1);
-            expect(Math.abs(await drawnMiddle(main, two.locator(".kit-menu-icon")) - await drawnMiddle(main, two.locator(".kit-menu-words"))), `${theme}: over two lines`).toBeLessThanOrEqual(0.75);
+            expect(Math.abs(await drawnMiddle(main, two.locator(".kit-menu-icon")) - await drawnMiddle(main, two.locator(".kit-menu-words"))), `${theme}: over two lines`).toBeLessThanOrEqual(0.5);
             await main.keyboard.press("Escape");
         }
     });
