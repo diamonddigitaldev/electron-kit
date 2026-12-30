@@ -211,6 +211,7 @@ test("every button on a card is set to one size outright, and a paused bar is fa
     assert.equal(rule(".kit-card")["--kit-card-button-height"], "round(up, 1.5rem, 4px)");
     assert.equal(rule(".kit-card .kit-icon-button")["--kit-icon-button-size"], "var(--kit-card-button-height)");
     assert.equal(rule(".kit-card-route .form-select")["min-height"], "round(up, 1.625rem, 4px)");
+    assert.equal(rule(".kit-card-route .form-control-sm")["min-height"], "round(up, 1.95rem, 4px)");
     assert.equal(rule(".kit-bulk-bar .kit-bulk-target, .kit-bulk-actions .btn")["min-height"], "round(up, 1.95rem, 4px)");
     assert.deepEqual(rule(".kit-progress-paused"), { opacity: "0.45" });
     assert.deepEqual(rule(".kit-progress-paused.kit-progress-unknown .progress-bar"), { width: "100%", opacity: "var(--opacity-disabled)", animation: "none" });
