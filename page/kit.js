@@ -305,6 +305,17 @@
         }
     }
 
+    /** Keep a hyphenated word in the app's name on one line, in an element whose text has just been set. */
+    function keepNameWhole(element, appName) {
+        for (const word of new Set(appName.match(/\S+-\S+/g))) {
+            for (const node of [...element.childNodes]) {
+                const at = node.nodeType === Node.TEXT_NODE ? node.data.indexOf(word) : -1;
+                if (at === -1) continue;
+                node.replaceWith(node.data.slice(0, at), el("span", { className: "text-nowrap", text: word }), node.data.slice(at + word.length));
+            }
+        }
+    }
+
     /** The least time "Checking for updates…" shows, so a check that fails at once still looks pressed. */
     const CHECK_SHOWN_FOR = 1000;
 
@@ -384,10 +395,18 @@
                 },
                 off: "Updates are checked but not downloaded automatically. You'll be notified when one is available.",
             },
-            onChange: (checked) => api?.setSettings({ autoDownloadUpdates: checked }).catch(() => {}),
+            onChange: (checked) => {
+                keepNameWhole(autoHelp, appName);
+                api?.setSettings({ autoDownloadUpdates: checked }).catch(() => {});
+            },
         });
         autoSwitch.element.classList.add("update-row");
         const auto = autoSwitch.input;
+        const autoHelp = autoSwitch.element.querySelector(".form-text");
+        const setAuto = (checked) => {
+            autoSwitch.set(checked);
+            keepNameWhole(autoHelp, appName);
+        };
         const channel = el("select", { className: "form-select update-channel", attrs: { id: "update-channel", "aria-describedby": "update-channel-help" } },
             UPDATE_CHANNELS.map(({ value, label }) => el("option", { text: label, attrs: { value } })));
         const channelHelp = el("div", { className: "form-text", attrs: { id: "update-channel-help" } });
@@ -470,10 +489,10 @@
                 appName = info.name;
                 repository = info.repository ?? null;
                 version.textContent = `Version ${info.version}`;
-                autoSwitch.set(auto.checked);
+                setAuto(auto.checked);
             },
             showSettings(settings) {
-                autoSwitch.set(settings.autoDownloadUpdates === true);
+                setAuto(settings.autoDownloadUpdates === true);
                 if (UPDATE_CHANNELS.some((c) => c.value === settings.updateChannel)) channel.value = settings.updateChannel;
                 showChannelHelp();
             },
@@ -482,7 +501,10 @@
                 const message = updateMessage(next, appName);
                 const page = message.release && releasePage(repository, next);
                 if (page) statusText.replaceChildren(externalLink(message.release.text, page), message.release.rest);
-                else statusText.textContent = message.text;
+                else {
+                    statusText.textContent = message.text;
+                    keepNameWhole(statusText, appName);
+                }
                 statusPercent.textContent = message.percent ?? "";
                 // Bootstrap's emphasis shades, which hold AA on the page in both themes (its plain ones don't on dark).
                 status.classList.toggle("text-warning-emphasis", message.tone === "warning");
@@ -557,8 +579,17 @@
      */
     let toastsWaiting = null;
 
+    /**
+     * Closes the dialog that's open if the app has taken its element out of the
+     * page, which closes nothing by itself: null with none open (showModal()).
+     * @type {(() => void) | null}
+     */
+    let closeIfRemoved = null;
+
     /** Show a toast now, or once the dialog opening or closing has. */
     function showToast(note) {
+        // Straight after the element was removed, their host is still in it.
+        closeIfRemoved?.();
         if (toastsWaiting) {
             toastsWaiting.push(note);
             return;
@@ -627,7 +658,13 @@
             left = true;
             // The page stays out of reach until the dialog has closed.
             holdToasts(host);
-            if (over && host.isConnected && home.isConnected) home.moveBefore(host, next?.parentNode === home ? next : null);
+            if (!over || !dialog.contains(host)) return;
+            // Where it was may have left the page meanwhile.
+            const to = home.isConnected ? home : document.body;
+            const before = next?.parentNode === to ? next : null;
+            if (host.isConnected) to.moveBefore(host, before);
+            // Out of the page with the dialog, where moveBefore() can't bring it back from.
+            else to.insertBefore(host, before);
         };
         return {
             leave,
@@ -763,7 +800,11 @@
     let dialogParts = null;
 
     function confirmDialog() {
-        if (dialogParts) return dialogParts;
+        if (dialogParts) {
+            // The app may have taken it out of the page.
+            if (!dialogParts.dialog.isConnected) document.body.append(dialogParts.dialog);
+            return dialogParts;
+        }
         const glyph = icon("help_outline", "kit-dialog-icon");
         const title = el("span", { attrs: { id: "kit-dialog-title" } });
         const closeButton = el("button", { className: "btn-close", attrs: { type: "button", "aria-label": "Close" } });
@@ -849,7 +890,9 @@
      * backdrop where backdrop is true. Closing is what calls onClosed, with
      * the answer. A modal <dialog> gives the focus back to what had it once it
      * closes, by itself. focus() gives what the focus may start on, the first
-     * that takes it. Toasts show over the dialog while it's open.
+     * that takes it. Toasts show over the dialog while it's open. If the app
+     * takes its element out of the page, even to put it back, that answers cancel
+     * too, unless it was answered already.
      * @param {HTMLDialogElement} dialog
      * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement[], onClosed: (value: any) => void }} how
      * @returns {(value: any) => void} answer
@@ -900,6 +943,8 @@
         function onClose() {
             // Not left to close the next dialog, which may open in this one's place at once.
             clearTimeout(fallback);
+            removals.disconnect();
+            closeIfRemoved = null;
             toasts.closed();
             dialog.removeEventListener("cancel", onCancel);
             dialog.removeEventListener("pointerdown", onPress);
@@ -917,8 +962,20 @@
         dialog.addEventListener("close", onClose);
         closeButton.addEventListener("click", onCloseButton);
 
+        const removals = new MutationObserver(() => closeIfRemoved?.());
+        const hadFocus = document.activeElement;
         dialog.showModal();
         toasts = toastsOver(dialog);
+        closeIfRemoved = () => {
+            // Put back, it's open but no longer modal.
+            if (!dialog.open || dialog.matches(":modal")) return;
+            toasts.leave();
+            // Its close event comes as it does for any other, and onClose does the rest, bar the focus: Chromium
+            // gives it back only from a modal dialog.
+            dialog.close();
+            if (document.activeElement === document.body && hadFocus?.isConnected) hadFocus.focus({ preventScroll: true });
+        };
+        removals.observe(document, { childList: true, subtree: true });
         // One that's hidden, disabled or can't take the focus is passed over.
         for (const control of focus()) {
             const before = document.activeElement;

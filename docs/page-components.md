@@ -156,7 +156,8 @@ if (await dialog.closed) apply();
   each different.
 - **The ways out:** a button gives its value; Escape and the close button give the cancel action's value, or `false`
   with none. **A click on the backdrop does nothing**: what was typed is never thrown away by a stray click. `closed`
-  resolves with the value, once it has faded out.
+  resolves with the value, once it has faded out. If the app takes `element` out of the page itself, that's a
+  cancel too.
 - **Enter in a field** (a text, number or other one-line input) presses the primary button, unless it's disabled.
   Enter in a text area is a new line, and on a button it presses that button.
 - **The focus** starts on the first field that can take it (a hidden row or a disabled field is passed over); with
@@ -543,6 +544,7 @@ card.open();                             // or close(); card.opened says which. 
 - **The title can be copied.** A click that ends a selection of it leaves the card as it was.
 - **By keyboard,** the header is one stop, the chevron's button, with its ring round the whole bar; Enter and Space
   press it. A screen reader hears a button named by the title, expanded or collapsed.
+- **The footer's buttons are one height,** 24px, with text or an icon. They're taller with larger text.
 - **`icon`, `title` and `body` are needed.** `controls`, `summary`, `body` and `footer` each take an element or a list
   of them. `open: true` starts it open.
 - **`onToggle(open)`** is called when a person opens or closes it.

@@ -95,12 +95,17 @@ own work, as it does without a tray. If it holds `before-quit` back to clean up 
 - Have `status()` give a `count` of 0 from then on, so closing the window doesn't hide it.
 - If it won't quit after all, show the window. Closing it hides it again as before.
 
+If another window or its page stops the quit after the main window has closed, the work goes on in the tray, and
+Open makes the window again. `closing()` is heard first. Work done in the window's page ended with it, so
+`status()` mustn't count it any more. A window that holds its close back only to save first has stopped the quit
+too, so call `app.quit()` again once it has saved.
+
 The rest is for apps that need it:
 
 | Option or call | What it's for |
 |---|---|
-| `closing()` | Heard first when the window is closed, before `status()`. Stop there what ends with the window, such as a question it's asking. Return `false` to keep the window open. |
-| `open()` | What Open does, in place of showing the main window. An app that can be in the tray before it has made a window needs one, and opening the app again calls it too. |
+| `closing()` | Heard first when the window is closed, before `status()`. Stop there what ends with the window, such as a question it's asking. Return `false` to keep the window open. After a stopped quit the window has already gone: `kit.windows.main()` is `null`, and `false` does nothing. |
+| `open()` | What Open does, in place of showing the main window. An app that can be in the tray before it has made a window needs one, and opening the app again calls it too. The main window may have gone, so `kit.windows.main()` can be `null`. |
 | `quit()` | What Quit does, in place of `app.quit()`, such as asking first. |
 | `kit.tray.show()` | Go to the tray with no window closed, for a launch that only does some work. It shows no notification. The app quits at once if `count` is 0 and `stays()` isn't true, so start the work first. |
 | `kit.tray.showing` | Whether the icon is there. |

@@ -21,7 +21,8 @@
 //   so an app may say its last upload is done before it has told anyone.
 // - Quitting, by any way, never hides the window. An app may hold before-quit
 //   back, to clean up or because it won't quit after all, and the window
-//   hides again as before if so.
+//   hides again as before if so. If the quit closed the main window before
+//   something else stopped it, the work goes on in the tray without one.
 //
 // Electron can't tell an app whether a Linux desktop shows its icon. Opening
 // the app again always brings the window back (instance.js), or opens it if
@@ -111,6 +112,10 @@ function createTray({ options, name, main, reopen, log }) {
     // The app was asked to quit since it went to the tray. One that held before-quit back to clean up isn't asked
     // again as its cancelled work ends.
     let asked = false;
+    // Whether the main window closed because the app was quitting, and none has been made since.
+    let closedByQuit = false;
+    // Whether closing() has been asked about that one.
+    let heard = false;
 
     const status = () => checkStatus(options.status());
 
@@ -199,10 +204,33 @@ function createTray({ options, name, main, reopen, log }) {
 
     const settleSoon = () => setImmediate(settle);
 
+    /**
+     * The quit was held back after it had closed the main window: with work going, the app goes on in the tray, as
+     * it would have if the window had closed with no quit. Only once that's known, so a quit that goes ahead never
+     * shows the icon.
+     */
+    function keepWork() {
+        if (!closedByQuit || icon || main()) return;
+        if (!heard) {
+            heard = true;
+            // The quit didn't ask it as the window closed. There's no window left for its false to keep open.
+            options.closing?.();
+            // It may have quit again, which may go ahead, or made a window. Asked once, or the two could go round for ever.
+            if (quitting() || icon || main()) return;
+        }
+        closedByQuit = false;
+        const now = status();
+        if (now.count === 0) return;
+        enter(now);
+        tell(now);
+    }
+
     /** Any window, or its page, that stops itself closing has stopped the app quitting too. */
     function windowCreated(win) {
         const askAgain = (quit, stopped) => setImmediate(() => {
-            if (quit === heldBack && stopped()) asked = false;
+            if (quit !== heldBack || !stopped()) return;
+            asked = false;
+            keepWork();
         });
         win.on("close", (event) => {
             if (!quitting()) return;
@@ -216,16 +244,32 @@ function createTray({ options, name, main, reopen, log }) {
             if (!quitting()) return;
             const quit = heldBack;
             const held = () => !event.defaultPrevented;
-            queueMicrotask(() => quit.push({ event, held }));
-            askAgain(quit, held);
+            queueMicrotask(() => {
+                quit.push({ event, held });
+                askAgain(quit, held);
+            });
         });
     }
 
     /** A main window was made: closing it with work going hides it, and the icon goes whenever it shows. */
     function mainCreated(win) {
         if (!options) return;
+        closedByQuit = false;
+        /** The close the quit asked for, until the window's own page refuses it. @type {Electron.Event | null} */
+        let byQuit = null;
+        win.webContents.on("will-prevent-unload", (event) => queueMicrotask(() => {
+            if (!event.defaultPrevented) byQuit = null;
+        }));
+        win.on("closed", () => {
+            closedByQuit = byQuit !== null && !byQuit.defaultPrevented;
+            heard = false;
+            // Its page may have taken a while to let it go, and something else stopped the quit meanwhile. At once: if
+            // it was the last window, the app is about to quit unless its icon shows.
+            if (!quitting()) keepWork();
+        });
         win.on("close", (event) => {
-            if (quitting(event)) return;
+            byQuit = quitting(event) ? event : null;
+            if (byQuit) return;
             if (options.closing?.() === false) {
                 event.preventDefault();
                 return;
@@ -254,7 +298,11 @@ function createTray({ options, name, main, reopen, log }) {
             asked = true;
         });
         app.on("browser-window-created", (_event, win) => windowCreated(win));
-        app.on("will-quit", leave);
+        app.on("will-quit", (event) => {
+            leave();
+            // The app may hold this back too, usually to clean up, so no icon shows. Opening it again still opens a window.
+            heldBack?.push({ event, held: () => event.defaultPrevented });
+        });
     }
 
     const needsTray = (method) => {

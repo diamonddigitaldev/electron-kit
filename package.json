@@ -26,7 +26,7 @@
         "LICENSE"
     ],
     "scripts": {
-        "test": "node --test \"test/*.test.js\"",
+        "test": "node --require ./test/helpers/no-electron.js --test \"test/*.test.js\"",
         "test:e2e": "playwright test",
         "demo": "node scripts/refresh-demo.js && npm --prefix demo start"
     },
