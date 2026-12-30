@@ -424,6 +424,23 @@ test("work goes on in the tray when the quit closed the main window before somet
         }
     });
 
+    await t.test("a second stopped quit, after Open, asks closing() again", async () => {
+        let heard = 0;
+        const running = await app({ closing: () => {
+            heard++;
+        } });
+        askOther(running, { stay: true, meanwhile: () => running.win.closeNow() });
+        await settled();
+        click(running.trays[0], "Open Demo App");
+        const again = running.created.at(-1);
+        await settled();
+        assert.equal(running.kit.tray.showing, false);
+        askOther(running, { stay: true, meanwhile: () => again.closeNow() });
+        await settled();
+        assert.equal(heard, 2);
+        assert.equal(running.kit.tray.showing, true);
+    });
+
     await t.test("the main window's page asked too and was let go", async () => {
         const { win, kit, electron, beforeQuit } = await app();
         const other = new electron.BrowserWindow({ show: false });
