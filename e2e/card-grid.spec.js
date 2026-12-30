@@ -12,6 +12,7 @@ const path = require("path");
 const { default: AxeBuilder } = require("@axe-core/playwright");
 const { over, contrastRatio } = require("../testing/contrast");
 const { test, expect, transitionsDone } = require("./helpers/demo");
+const { drawnRows } = require("./helpers/pixels");
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const APP_ACCENTS = ["file-converter", "media-player", "dropgate"];
@@ -688,3 +689,22 @@ test("in the narrowest window, the Queue's cards fit beside the scrollbar, with 
     await expect.poll(() => section.evaluate((el) => el.scrollHeight > el.clientHeight && el.clientWidth < 272)).toBe(true);
     expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
+
+for (const scale of [1, 1.25, 1.5]) {
+    test.describe(`the bar at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("its buttons and its select are drawn at one height wherever they fall", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await buildGrid(main);
+            await main.evaluate(() => window.grid.select(window.cards.slice(0, 2)));
+            const parts = main.locator("#made-area .kit-bulk-actions .btn, #made-area .kit-bulk-target");
+            await expect(parts).toHaveCount(4);
+            for (const offset of [0, 0.3, 0.5, 0.8]) {
+                await main.evaluate((offset) => { document.querySelector("#made-area .kit-bulk-bar").style.marginTop = `${offset}px`; }, offset);
+                for (const part of await parts.all()) expect((await drawnRows(main, part)).count, `at ${offset}px`).toBe(32 * scale);
+            }
+        });
+    });
+}
