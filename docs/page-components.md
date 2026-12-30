@@ -544,6 +544,7 @@ card.open();                             // or close(); card.opened says which. 
 - **The title can be copied.** A click that ends a selection of it leaves the card as it was.
 - **By keyboard,** the header is one stop, the chevron's button, with its ring round the whole bar; Enter and Space
   press it. A screen reader hears a button named by the title, expanded or collapsed.
+- **The footer's buttons are one height,** 24px, with text or an icon. They're taller with larger text.
 - **`icon`, `title` and `body` are needed.** `controls`, `summary`, `body` and `footer` each take an element or a list
   of them. `open: true` starts it open.
 - **`onToggle(open)`** is called when a person opens or closes it.

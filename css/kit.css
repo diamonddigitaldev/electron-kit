@@ -1830,12 +1830,16 @@ textarea,
     flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
+    --kit-card-button-height: round(up, 1.5rem, 4px);
 }
 
+/* One height, with text or an icon, and whole pixels at any scaling, as
+   .kit-card .btn is. */
 .kit-settings-card-footer .btn {
     --bs-btn-padding-y: 0.12rem;
     --bs-btn-padding-x: 0.5rem;
     --bs-btn-font-size: 0.75rem;
+    min-height: var(--kit-card-button-height);
 }
 
 /* -- The icon-only button ---------------------------------------------------------
@@ -1856,7 +1860,8 @@ textarea,
     padding: 0;
 }
 
-.kit-card .kit-icon-button {
+.kit-card .kit-icon-button,
+.kit-settings-card-footer .kit-icon-button {
     --kit-icon-button-size: var(--kit-card-button-height);
 }
 

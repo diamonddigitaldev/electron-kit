@@ -7,6 +7,7 @@
 const { default: AxeBuilder } = require("@axe-core/playwright");
 const { test, expect } = require("./helpers/demo");
 const { focused, ringProblem } = require("./helpers/focus");
+const { drawnRows } = require("./helpers/pixels");
 
 /** A card, "Home Server", closed, on the Overview, as window.made; what onToggle hears goes on window.toggles. */
 function buildCard(page, options = {}) {
@@ -264,6 +265,48 @@ test("a long title is cut off, and the badge and the chevron stay in the card", 
     expect(fits).toBe(true);
     await expect(main.locator("#overview-view .kit-settings-card-title")).toHaveCSS("text-overflow", "ellipsis");
 });
+
+for (const scale of [1, 1.25, 1.5, 1.75]) {
+    test.describe(`its buttons at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("every button under the settings is drawn at one height wherever it falls, with text or an icon", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await buildCard(main);
+            await main.evaluate(() => {
+                const button = (label, variant, glyph) => {
+                    const b = Object.assign(document.createElement("button"), { type: "button", className: `btn btn-sm btn-${variant}`, textContent: glyph ? "" : label });
+                    b.setAttribute("aria-label", label);
+                    if (glyph) {
+                        b.classList.add("kit-icon-button");
+                        b.innerHTML = `<span class="material-icons-round" aria-hidden="true">${glyph}</span>`;
+                    }
+                    return b;
+                };
+                const off = button("Off", "outline-secondary");
+                off.disabled = true;
+                const busy = button("Check", "primary");
+                document.querySelector(".kit-settings-card-footer").replaceChildren(button("Test", "outline-secondary"), button("Move Up", "outline-secondary", "arrow_upward"),
+                    button("Move Down", "outline-secondary", "arrow_downward"), button("Remove", "outline-danger"), off, busy);
+                window.kit.ui.busy(busy, "Checking…");
+            });
+            const buttons = main.locator("#overview-view .kit-settings-card-footer .btn");
+            await expect(buttons).toHaveCount(6);
+            for (const offset of [0, 0.3, 0.5, 0.8]) {
+                await main.evaluate((offset) => { window.made.element.style.marginTop = `${offset}px`; }, offset);
+                const drawn = {};
+                for (const button of await buttons.all()) drawn[await button.getAttribute("aria-label")] = (await drawnRows(main, button)).count;
+                const tall = 24 * scale;
+                expect(drawn, `at ${offset}px`).toEqual({ Test: tall, "Move Up": tall, "Move Down": tall, Remove: tall, Off: tall, Check: tall });
+            }
+
+            // Larger text makes them taller, and still one height.
+            await main.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+            expect(await buttons.evaluateAll((all) => [...new Set(all.map((b) => b.getBoundingClientRect().height))])).toEqual([32]);
+        });
+    });
+}
 
 test("the demo's servers: Move Up and Move Down swap them, and the keyboard stays on a button that works", async ({ demo }) => {
     const main = await demo.mainWindow();
