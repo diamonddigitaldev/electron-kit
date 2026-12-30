@@ -101,9 +101,13 @@ function createTray({ options, name, main, reopen, log }) {
     /** @type {Electron.Tray | null} */
     let icon = null;
     let told = false;
-    // From a before-quit nothing held back, until the app has gone or a window refuses to close.
-    let quitting = false;
-    let quits = 0;
+    // The last before-quit: whether the app, or a window that wouldn't close, has held it back, asked each time.
+    // The app's own listeners come after the kit's, so it isn't known as the event arrives, and a window can be
+    // closed right after it.
+    /** @type {{ event: Electron.Event, held: () => boolean }[] | null} */
+    let heldBack = null;
+    /** Whether the app is quitting, as far as anything but `event` says: what a window's own close asks. */
+    const quitting = (event) => heldBack !== null && !heldBack.some((check) => check.event !== event && check.held());
     // The app was asked to quit since it went to the tray. One that held before-quit back to clean up isn't asked
     // again as its cancelled work ends.
     let asked = false;
@@ -190,25 +194,30 @@ function createTray({ options, name, main, reopen, log }) {
 
     /** A second launch found no main window: in the tray, or with work going on unseen, it opens one. */
     function launchedAgain() {
-        if (options && !quitting && (icon || status().count > 0)) open();
+        if (options && !quitting() && (icon || status().count > 0)) open();
     }
 
     const settleSoon = () => setImmediate(settle);
 
     /** Any window, or its page, that stops itself closing has stopped the app quitting too. */
     function windowCreated(win) {
-        const stillQuitting = (stopped) => {
-            const quit = quits;
-            setImmediate(() => {
-                if (quit === quits && stopped()) quitting = asked = false;
-            });
-        };
-        win.on("close", (event) => {
-            if (quitting) stillQuitting(() => event.defaultPrevented);
+        const askAgain = (quit, stopped) => setImmediate(() => {
+            if (quit === heldBack && stopped()) asked = false;
         });
-        // For a page's beforeunload, preventDefault() lets the window close.
+        win.on("close", (event) => {
+            if (!quitting()) return;
+            const held = () => event.defaultPrevented;
+            heldBack.push({ event, held });
+            askAgain(heldBack, held);
+        });
+        // For a page's beforeunload, preventDefault() lets the window close. So it isn't held until the app's own
+        // listeners have run, and one may show a dialog and wait: a microtask comes after them all.
         win.webContents.on("will-prevent-unload", (event) => {
-            if (quitting) stillQuitting(() => !event.defaultPrevented);
+            if (!quitting()) return;
+            const quit = heldBack;
+            const held = () => !event.defaultPrevented;
+            queueMicrotask(() => quit.push({ event, held }));
+            askAgain(quit, held);
         });
     }
 
@@ -216,7 +225,7 @@ function createTray({ options, name, main, reopen, log }) {
     function mainCreated(win) {
         if (!options) return;
         win.on("close", (event) => {
-            if (quitting) return;
+            if (quitting(event)) return;
             if (options.closing?.() === false) {
                 event.preventDefault();
                 return;
@@ -241,13 +250,8 @@ function createTray({ options, name, main, reopen, log }) {
     function listen() {
         if (!options) return;
         app.on("before-quit", (event) => {
-            const quit = ++quits;
-            quitting = true;
+            heldBack = [{ event, held: () => event.defaultPrevented }];
             asked = true;
-            // The app's own listeners come after this one, and may hold it back.
-            setImmediate(() => {
-                if (quit === quits && event.defaultPrevented) quitting = false;
-            });
         });
         app.on("browser-window-created", (_event, win) => windowCreated(win));
         app.on("will-quit", leave);
