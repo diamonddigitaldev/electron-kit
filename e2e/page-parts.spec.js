@@ -474,10 +474,11 @@ for (const scale of [1, 1.25, 1.5]) {
                     expect(plain.line).toContain("none");
                     await dropOn(main, "#queue .kit-card", { leaveFirst: true });
                     await nextFrame(main);
+                    // The wash is the one with a transition, however short.
+                    await expect.poll(async () => (await look()).wash).not.toBe(plain.wash);
                     const lit = await look();
                     expect(lit.line).toMatch(/^(2|1\.\d+)px dashed$/);
                     expect(lit.border).toBe("rgba(0, 0, 0, 0)");
-                    expect(lit.wash).not.toBe(plain.wash);
                     expect(await places()).toEqual(before);
                     await main.evaluate(() => {
                         const transfer = new DataTransfer();
