@@ -270,7 +270,8 @@ test("a quit that's held back, by the app, a window or its page, leaves closing 
         await t.test(`${name}, closed ${when}`, async () => {
             const running = await app();
             holdBack(running);
-            if (when === "later") await turn();
+            // A page's refusal is an event of its own, so what the kit does straight after it has always run.
+            await (when === "later" ? turn() : Promise.resolve());
             running.win.closeNow();
             assert.equal(running.win.isDestroyed(), false, "the work would be lost");
             assert.equal(running.kit.tray.showing, true);
@@ -278,6 +279,53 @@ test("a quit that's held back, by the app, a window or its page, leaves closing 
             assert.equal(running.calls.quit, 1, "and it still quits as the work ends");
         });
     }
+});
+
+test("a window that refuses the quit before the kit hears of it stays where it is", async () => {
+    const { kit, electron } = await app({ window: false });
+    electron.app.on("browser-window-created", (_event, win) => win.on("close", (event) => event.preventDefault()));
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    win.show();
+    electron.app.emit("before-quit", preventable());
+    win.closeNow();
+    assert.equal(win.isVisible(), true);
+    assert.equal(kit.tray.showing, false);
+});
+
+test("a page the app lets close doesn't hold the quit back, nor while the app decides", async () => {
+    const { win, kit, beforeQuit } = await app();
+    win.webContents.on("will-prevent-unload", (event) => {
+        // As a dialog the app waits on would let it.
+        win.closeNow();
+        event.preventDefault();
+    });
+    beforeQuit();
+    win.webContents.emit("will-prevent-unload", preventable());
+    assert.equal(win.isDestroyed(), true);
+    assert.equal(kit.tray.showing, false);
+
+    const second = await app();
+    second.win.webContents.on("will-prevent-unload", (event) => event.preventDefault());
+    second.beforeQuit();
+    second.win.webContents.emit("will-prevent-unload", preventable());
+    await turn();
+    second.win.closeNow();
+    assert.equal(second.win.isDestroyed(), true);
+});
+
+test("a page that refuses while another's refusal is being asked about still holds the quit back", async () => {
+    const { win, kit, electron, beforeQuit } = await app();
+    const other = new electron.BrowserWindow({ show: false });
+    other.webContents.on("will-prevent-unload", (event) => {
+        win.webContents.emit("will-prevent-unload", preventable());
+        event.preventDefault();
+    });
+    beforeQuit();
+    other.webContents.emit("will-prevent-unload", preventable());
+    await Promise.resolve();
+    win.closeNow();
+    assert.equal(win.isDestroyed(), false, "the work would be lost");
+    assert.equal(kit.tray.showing, true);
 });
 
 test("a quit held back and then let through isn't undone by the first", async () => {
