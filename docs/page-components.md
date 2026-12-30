@@ -414,6 +414,7 @@ kit.keys.onKey((event) => {
 ```
 
 - **The layout:** as many columns of at least 272px as fit, `0.75rem` apart, the cards in the order they're added.
+  A row's cards are as tall as its tallest, each with its buttons on its bottom edge.
   Where 272px doesn't fit, one column fills what there is.
   `container` is the app's element; the grid takes it over (`.kit-card-grid`), and one that's a grid already is refused.
 - **A click:** a plain click selects that card alone, or, when it's one of several selected, keeps them all (so a

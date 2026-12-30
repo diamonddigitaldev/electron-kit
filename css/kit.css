@@ -1484,9 +1484,12 @@ textarea,
     gap: 0.35rem;
 }
 
+/* On the card's bottom edge: a grid makes a row's cards as tall as its
+   tallest, so their buttons line up. */
 .kit-card-actions {
     flex-direction: row;
     flex-wrap: wrap;
+    margin-top: auto;
 }
 
 /* Every button on a card is one size, whatever its variant, and while it's
