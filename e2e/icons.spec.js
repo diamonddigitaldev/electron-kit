@@ -231,11 +231,22 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
         test("an icon-only button is drawn exactly as tall as the text button beside it, wherever the row falls", async ({ demo }) => {
             const main = await demo.mainWindow();
             await buildButtonRows(main);
+            /** A button's rows. A group stretches what's in it to the tallest, so there it's measured with the rest taken out. */
+            const drawnAlone = async (row, part) => {
+                const button = main.locator(`#row-${row} ${part}`);
+                const others = (display) => button.evaluate((element, display) => {
+                    for (const other of element.parentElement.children) if (other !== element) other.style.display = display;
+                }, display);
+                if (row.endsWith("group")) await others("none");
+                const rows = await drawnRows(main, button);
+                await others("");
+                return rows;
+            };
             const apart = [];
             for (const row of BUTTON_ROWS) {
                 for (const offset of [0, 0.3, 0.5, 0.8]) {
                     await main.locator(`#row-${row}`).evaluate((element, offset) => { element.style.marginTop = `${offset}px`; element.scrollIntoView({ block: "center" }); }, offset);
-                    const [words, icon] = [await drawnRows(main, main.locator(`#row-${row} .words`)), await drawnRows(main, main.locator(`#row-${row} .kit-icon-button`))];
+                    const [words, icon] = [await drawnAlone(row, ".words"), await drawnAlone(row, ".kit-icon-button")];
                     if (words.count !== icon.count || words.middle !== icon.middle) apart.push(`${row} at ${offset}px: ${words.count} and ${icon.count} screen pixels`);
                 }
             }
