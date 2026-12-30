@@ -543,7 +543,7 @@ test("the grid's and the bar's options are checked, and so is what they're given
  * over the page. axe passes over some of these.
  */
 async function buttonContrasts(page, where) {
-    const painted = await page.locator(`${where} .btn`).evaluateAll((buttons) => buttons.filter((b) => b.checkVisibility() && !b.disabled).map((button) => {
+    const painted = await page.locator(`${where} .btn`).evaluateAll((buttons) => buttons.filter((b) => b.checkVisibility() && !b.matches(":disabled")).map((button) => {
         const layers = [];
         for (let node = button; node; node = node.parentElement) layers.push(getComputedStyle(node).backgroundColor);
         return { name: `${button.closest(".kit-card")?.getAttribute("aria-label") ?? "the bar"}: ${button.textContent}`, text: getComputedStyle(button).color, layers };

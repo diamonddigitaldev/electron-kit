@@ -70,7 +70,9 @@ function rulesOf(css) {
     let rest = css;
     for (let at = rest.indexOf("@"); at >= 0; at = rest.indexOf("@")) {
         const { body, end } = blockAfter(rest, at);
-        atRules[rest.slice(at, rest.indexOf("{", at)).trim()] = body;
+        // A media query written in more than one place counts as one.
+        const name = rest.slice(at, rest.indexOf("{", at)).trim();
+        atRules[name] = (atRules[name] ?? "") + body;
         rest = rest.slice(0, at) + rest.slice(end);
     }
     for (const [, selector, body] of rest.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -402,7 +404,7 @@ test("every scrollbar keeps a gap on its content's side, inside the bar, and its
 test("under forced colours the scrollbar's thumb keeps its gap clear, in the contrast theme's text colour, hovered too", () => {
     const { rules, atRules } = rulesOf(KIT_AT_RULES[FORCED_COLOURS]);
     assert.deepEqual(atRules, {});
-    assert.deepEqual(rules, [{
+    assert.deepEqual(rules.filter((r) => r.selector.includes("scrollbar")), [{
         selector: "::-webkit-scrollbar-thumb, ::-webkit-scrollbar-thumb:hover",
         declarations: { "forced-color-adjust": "none", "background-color": "CanvasText" },
     }]);

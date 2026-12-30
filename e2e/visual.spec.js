@@ -5,7 +5,7 @@
 // the images are taken on a Windows CI runner, so they show Segoe UI as most
 // people see it, and Linux runs every other test without them.
 //
-// Twenty-four states, each a whole window:
+// Twenty-five states, each a whole window:
 // - Settings > Update with an update waiting (and the dot), downloading, ready
 //   to install, restarting (Restart Now busy), checking (Check for Updates
 //   busy), and after a check that failed;
@@ -24,17 +24,17 @@
 //   its bar faded, with Resume focused by keyboard; a conversion running; a
 //   finished upload with its link; and the top of a failed one); the Queue
 //   with three cards selected (the bar's box half ticked, "3 selected", its
-//   target's note, and the actions a selection shows); then the update dot
-//   on the collapsed rail;
+//   target's note, and the actions a selection shows); a card's menu button
+//   with its menu open by keyboard; then the update dot on the collapsed rail;
 // - the bottom bar (kit.ui.mountShell({ statusBar })), shown under Controls
 //   with its item focused by keyboard, and with its panel open;
 // - a form (kit.ui.dialog()), the demo's Advanced Options over the Queue,
 //   its first field focused; and a wide one, Choose a Frame, its slider
 //   focused by keyboard, with a toast over it.
-// All twenty-four in the demo's accent, in the light and dark themes. The
+// All twenty-five in the demo's accent, in the light and dark themes. The
 // seven that show the most accent (the rail, Controls toggled, the Queue at
 // rest and selected, the bar and its panel, the form) again in each of the
-// three apps' accents (test/fixtures/accents/), in both themes. 90 images.
+// three apps' accents (test/fixtures/accents/), in both themes. 92 images.
 //
 // So that an image only changes when the look does: the window's page is
 // 760 x 600 at a scale factor of 1, drawn without the GPU; motion is reduced, so every transition ends
@@ -310,10 +310,23 @@ const STATES = {
         await expect(main.locator("#queue-view .kit-bulk-count")).toHaveText("3 selected");
         await blur(main);
     },
+    "menu-open": async (main) => {
+        // printer-manual.pdf's Link Access open by keyboard, People You Choose not supported on its server, Private focused.
+        await main.keyboard.press("Escape");
+        await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
+        const card = main.getByRole("group", { name: "printer-manual.pdf", exact: true });
+        await card.scrollIntoViewIfNeeded();
+        await card.getByRole("button", { name: "Link Access: Public" }).press("Enter");
+        await main.keyboard.press("End");
+        await expect(main.getByRole("menuitemradio", { name: "Private" })).toBeFocused();
+    },
     "update-dot-collapsed": async (main, demo) => {
         // Last, so no other image has the dot: the collapsed rail's Settings, an update waiting.
         await main.keyboard.press("Escape");
+        await main.keyboard.press("Escape");
         await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
+        // Back to the top, which menu-open scrolled away from.
+        await main.locator("#queue").evaluate((queue) => { for (let node = queue; node; node = node.parentElement) node.scrollTop = 0; });
         await pushUpdate(demo, { state: "available", version: "0.1.0", dot: true });
         await expect(main.locator(".nav-rail .update-dot:visible")).toHaveCount(1);
         await blur(main);
