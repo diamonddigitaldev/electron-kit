@@ -186,6 +186,26 @@ a:hover {
     background-color: transparent;
 }
 
+/* In a box with rounded corners, its own bar, not those of what's in it, is
+   clear of the box's edge at its side and at both ends of the scroll, so the
+   thumb's round ends don't run into the corners: 4px in an 8px corner, which
+   they then follow, and 2px in a 4px one. The box's padding is the gap on the
+   content's side, bar a menu's, which is only 4px. Each box sets both. */
+:is(.kit-dialog, .kit-list-box, .kit-menu, .toast-detail)::-webkit-scrollbar {
+    width: calc(var(--kit-scroll-gap) + var(--scrollbar-width) + var(--kit-scroll-inset));
+}
+
+:is(.kit-dialog, .kit-list-box, .kit-menu, .toast-detail)::-webkit-scrollbar-track {
+    margin-block: var(--kit-scroll-inset);
+}
+
+:is(.kit-dialog, .kit-list-box, .kit-menu, .toast-detail)::-webkit-scrollbar-thumb:vertical {
+    --left:  calc(var(--kit-scroll-gap) + var(--round));
+    --right: calc(var(--kit-scroll-inset) + var(--round));
+    border-width: 0 var(--kit-scroll-inset) 0 var(--kit-scroll-gap);
+    border-radius: var(--left) var(--right) var(--right) var(--left) / var(--round);
+}
+
 /* Under forced colours (Windows' contrast themes), Chromium would draw the
    thumb's transparent border and hide its fill, so the gap would be the part
    seen. The thumb opts out, and takes the contrast theme's own text colour. */
@@ -1211,6 +1231,8 @@ textarea,
 .toast-detail {
     --scrollbar-thumb:       color-mix(in srgb, currentColor 75%, transparent);
     --scrollbar-thumb-hover: currentColor;
+    --kit-scroll-inset:      2px;
+    --kit-scroll-gap:        0px;
     max-height: 12rem;
     margin: 0.5rem 0 0;
     padding: 0.5rem 0.625rem;
@@ -1930,6 +1952,8 @@ fieldset:disabled .btn.kit-menu-toggle {
 
 .kit-menu {
     --kit-menu-padding: 0.25rem;
+    --kit-scroll-inset: 2px;
+    --kit-scroll-gap:   4px;
     position: fixed;
     inset: auto;
     width: min(264px, 100vw - 16px);
@@ -2193,6 +2217,8 @@ fieldset:disabled .btn.kit-menu-toggle {
 }
 
 .kit-list-box {
+    --kit-scroll-inset: 4px;
+    --kit-scroll-gap:   0px;
     flex: 1 1 0;
     min-width: 0;
     min-height: 7rem;
@@ -2201,23 +2227,6 @@ fieldset:disabled .btn.kit-menu-toggle {
     border: 1px solid var(--bs-border-color);
     border-radius: var(--radius-card);
     transition: background-color var(--dur-state) var(--ease-state);
-}
-
-/* Its own scrollbar, not those of what's in it. The thumb is 4px clear of the
-   border at its side and at both ends of the scroll, so its round ends follow
-   the box's corners and the dashed line isn't over it. The box's padding is
-   the gap on the other side. */
-.kit-list-box::-webkit-scrollbar {
-    width: calc(var(--scrollbar-width) + 4px);
-}
-
-.kit-list-box::-webkit-scrollbar-track {
-    margin-block: 4px;
-}
-
-.kit-list-box::-webkit-scrollbar-thumb:vertical {
-    border-width: 0 4px 0 0;
-    border-radius: var(--round) calc(4px + var(--round)) calc(4px + var(--round)) var(--round) / var(--round);
 }
 
 /* Lit while files are dragged over it, or over the area it's in: the drop
@@ -2317,6 +2326,8 @@ fieldset:disabled .btn.kit-menu-toggle {
    down 50px into place, as Bootstrap's does, over --dur-default, and back up
    as it goes (.leaving). */
 .kit-dialog {
+    --kit-scroll-inset: 4px;
+    --kit-scroll-gap:   0px;
     width: min(500px, calc(100% - 1rem));
     padding: 0;
     border: var(--bs-border-width) solid var(--bs-border-color-translucent);

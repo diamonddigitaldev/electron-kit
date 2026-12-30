@@ -77,8 +77,11 @@ sets them from the toast's own text colour, since it sits on the toast's fill.
 An 8px gap (`--scrollbar-gap`) keeps the thumb clear of the content: to the left of a vertical bar, above a
 horizontal one. It's part of the bar, so every scroller has it with no padding of its own, and only while it
 scrolls. The bar takes 14px in all. A scroller's own padding adds to it: the app's sections and the Settings tabs
-have 4px, so their cards sit 12px from the thumb. A list box (`.kit-list-box`) has 12px of its own, so its bar has no
-gap there. Its thumb is 4px clear of the box's border instead, at its side and at both ends, and follows its corners.
+have 4px, so their cards sit 12px from the thumb. 
+
+In the kit's boxes with rounded corners, the thumb is clear of the box's edge too, at its side and at both ends, so it
+doesn't run into the corners: 4px in a dialog and a list box (`.kit-list-box`), 2px in a menu and a toast's list. The
+box's own padding is the gap on the content's side there, 8px or more.
 
 In a Windows contrast theme, the thumb is the theme's own text colour.
 
