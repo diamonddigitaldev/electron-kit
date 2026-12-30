@@ -664,11 +664,13 @@ textarea,
 /* -- Full screen ----------------------------------------------------------------
    The frame has .kit-full-screen while the window is full screen
    (kit.windows.createMain({ fullScreen: true })). The rail, the header and the
-   bottom bar are hidden, the view fills the screen to its edges, and the dock
-   floats over it, as far in as the column's padding. It's see-through black in
-   both themes, over a picture that could be any colour: the kit puts it in the
-   dark theme meanwhile, and its quieter text is lighter than that theme's, to
-   stay at 4.5:1 with white behind it. */
+   bottom bar are hidden, and the view and the dock have the whole screen
+   between them. A section with edgeToEdge: true, such as a picture, adds
+   .kit-edge-to-edge while it shows: the view reaches the screen's edges, and
+   the dock floats over it, as far in as the column's padding. It's see-through
+   black in both themes, over a picture that could be any colour: the kit puts
+   it in the dark theme meanwhile, and its quieter text is lighter than that
+   theme's, to stay at 4.5:1 with white behind it. */
 .app-frame.kit-full-screen {
     height: 100vh;
 }
@@ -679,16 +681,16 @@ textarea,
     display: none;
 }
 
-.kit-full-screen > .app-shell {
+.kit-edge-to-edge > .app-shell {
     padding: 0;
 }
 
-.kit-full-screen > .app-shell > .app-content {
+.kit-edge-to-edge > .app-shell > .app-content {
     padding: 0;
     margin: 0;
 }
 
-.kit-full-screen > .app-shell > .app-dock {
+.kit-edge-to-edge > .app-shell > .app-dock {
     --bs-body-color: #fff;
     --bs-secondary-color: #ddd;
     position: fixed;

@@ -220,24 +220,33 @@ const ask = ({ handlers, electron }, channel, win, ...args) => handlers.get(chan
 test("a main window made with fullScreen goes full screen for its page, which hears each change, the menu bar hidden meanwhile", { skip: process.platform === "darwin" }, async () => {
     const loaded = await started();
     const win = loaded.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: true });
+    const menuBarSeenTo = () => new Promise(setImmediate);
     assert.equal(ask(loaded, "window:get-full-screen", win), false);
     ask(loaded, "window:set-full-screen", win, true);
+    await menuBarSeenTo();
     assert.equal(ask(loaded, "window:get-full-screen", win), true);
     assert.equal(win.state.menuBar, false);
     // Said again, as when the page's own full screen starts inside it: it's one change.
     win.emit("enter-full-screen");
     ask(loaded, "window:set-full-screen", win, false);
+    await menuBarSeenTo();
     assert.equal(win.state.menuBar, true);
-    // The system's own, not the page's.
-    win.setFullScreen(true);
+    // The system's own, which Electron only reports: the kit sees to the menu bar.
+    win.emit("enter-full-screen");
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, false);
     assert.deepEqual(win.webContents.sent, [true, false, true].map((on) => ({ channel: "window:full-screen", args: [on] })));
 
     // An app that had hidden its menu bar itself keeps it hidden.
-    win.setFullScreen(false);
+    win.emit("leave-full-screen");
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, true);
     win.state.menuBar = false;
-    win.setFullScreen(true);
-    win.setFullScreen(false);
-    assert.equal(win.state.menuBar, false);
+    for (const name of ["enter-full-screen", "leave-full-screen"]) {
+        win.emit(name);
+        await menuBarSeenTo();
+        assert.equal(win.state.menuBar, false);
+    }
 
     assert.throws(() => ask(loaded, "window:set-full-screen", win, "yes"), /true or false/);
     assert.throws(() => loaded.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: "yes" }), /fullScreen must be true or false/);
@@ -248,7 +257,9 @@ test("without fullScreen, or from another window, the page is refused, and the k
     const win = loaded.kit.windows.createMain(MAIN_OPTIONS);
     assert.throws(() => ask(loaded, "window:set-full-screen", win, true), /can't go full screen/);
     win.setFullScreen(true);
-    assert.equal(win.state.menuBar, true);
+    win.state.menuBar = true;
+    await new Promise(setImmediate);
+    assert.equal(win.state.menuBar, true, "left as Electron has it");
     assert.deepEqual(win.webContents.sent, []);
     assert.equal(ask(loaded, "window:get-full-screen", win), false);
 
@@ -396,6 +407,21 @@ test("files.firstAtOnce: files that arrive before the page has loaded reach it t
     electron.app.emit("second-instance", {}, [process.execPath, c]);
     t.mock.timers.tick(FILES_BATCH_MS);
     assert.deepEqual(win.webContents.sent.map(({ args }) => args), [[[a, b], { more: false }], [[c], { more: true }]]);
+});
+
+test("files.firstAtOnce: a page that has just taken the last one's place has its first files as a first, not as more", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const [a, b] = ["windows.test.js", "format.test.js"].map((name) => path.join(__dirname, name));
+    const { kit, electron } = await started({ files: { firstAtOnce: true } });
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    win.webContents.finishLoad();
+    electron.app.emit("second-instance", {}, [process.execPath, a]);
+    // Loaded again within the 500 ms, and a file comes with it.
+    win.webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    electron.app.emit("second-instance", {}, [process.execPath, b]);
+    win.webContents.finishLoad();
+    t.mock.timers.tick(FILES_BATCH_MS);
+    assert.deepEqual(win.webContents.sent.map(({ args }) => args), [[[a], { more: false }], [[b], { more: false }]]);
 });
 
 test("the log says how many files were opened, never which", async (t) => {

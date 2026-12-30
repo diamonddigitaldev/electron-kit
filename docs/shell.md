@@ -72,13 +72,16 @@ Then the page asks for it, and hears when it changes:
 ```js
 const shell = kit.ui.mountShell({
     // …the shell's other options, as above
+    sections: [{ view: "player", label: "Player", icon: "play_circle", element: document.getElementById("player-view"), edgeToEdge: true }],
     onFullScreenChange: (on) => drawFullScreenButton(on),
 });
 button.addEventListener("click", () => shell.setFullScreen(!shell.fullScreen));
 ```
 
-- **The frame hides** its rail, its header, the bottom bar and the window's menu bar. The view fills the screen to its
-  edges, and the dock floats over it, see-through black in both themes. They all come back as they were.
+- **The frame hides** its rail, its header, the bottom bar and the window's menu bar. They come back as they were.
+- **`edgeToEdge: true`** is for a section that's a picture. In full screen it fills the screen to its edges, and the
+  dock floats over it, see-through black in both themes. Any other view keeps its padding, with the dock under it, so
+  the end of a long list is never behind the dock.
 - **It follows the window,** whoever asked: the page, the system, or a menu item with Electron's `togglefullscreen`
   role. `onFullScreenChange` hears each change once the frame has made it, and `shell.fullScreen` says how it is now.
 - **Escape leaves it.** A menu or a prompt that's open takes the key first. So can the app: call
@@ -87,8 +90,8 @@ button.addEventListener("click", () => shell.setFullScreen(!shell.fullScreen));
   there to go back by.
 - **Hiding the dock while nobody's moving the mouse is the app's own,** with `hidden`. Show it again when something in
   it takes the focus.
-- The frame has the class `kit-full-screen` meanwhile, for the app's own styles, such as squaring the picture's
-  corners: `.kit-full-screen .picture { border-radius: 0; }`.
+- The frame has the class `kit-full-screen` meanwhile, and `kit-edge-to-edge` too while such a section shows. They're
+  for the app's own styles, such as squaring the picture's corners: `.kit-edge-to-edge .picture { border-radius: 0; }`.
 
 > [!NOTE]
 > `shell.setFullScreen()` rejects in a window that wasn't made with `fullScreen: true`. That window can still go full

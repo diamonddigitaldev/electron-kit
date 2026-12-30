@@ -24,9 +24,17 @@ const APP_ACCENTS = ["file-converter", "media-player", "dropgate"];
 async function openPlayer(demo) {
     const main = await demo.mainWindow();
     await main.emulateMedia({ reducedMotion: "reduce" });
+    // The menu bar takes its room as the window first shows, so its size is set after.
+    const win = await demo.app.browserWindow(main);
+    await expect.poll(() => win.evaluate((w) => w.isVisible())).toBe(true);
+    await expect.poll(async () => {
+        await win.evaluate((w) => w.setContentSize(760, 600));
+        return main.evaluate(() => [innerWidth, innerHeight]);
+    }).toEqual([760, 600]);
     await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Show Sample Player").click());
     await main.waitForURL(/player\.html$/);
     await expect(main.locator("body[data-ready=true]")).toBeAttached();
+    await main.evaluate(() => document.fonts.ready.then(() => {}));
     return main;
 }
 
@@ -123,6 +131,27 @@ test("in full screen the view fills the window, the dock floats over it in the d
     await expect(main.getByRole("button", { name: "Hide Controls" })).toBeFocused();
 });
 
+test("in full screen the dock stays under a view that isn't edge to edge, so the end of a long one isn't behind it", async ({ demo }) => {
+    const main = await openPlayer(demo);
+    const [frame, dock] = [main.locator(".app-frame"), main.locator("#dock")];
+    await demo.useTheme(main, "light");
+    await push(demo, true);
+    await expect(frame).toHaveClass(/kit-edge-to-edge/);
+    for (const [view, last] of [["list", "#list li:last-child"], ["settings", ".settings-view"]]) {
+        await main.evaluate((view) => window.demoShell.showView(view), view);
+        await expect(frame).not.toHaveClass(/kit-edge-to-edge/);
+        await expect(main.locator(".app-header")).toBeHidden();
+        expect(await dock.getAttribute("data-bs-theme"), view).toBe(null);
+        await main.locator(".app-content").evaluate((content) => (content.scrollTop = content.scrollHeight));
+        const [bar, end] = [await edges(dock), await edges(main.locator(last))];
+        expect(end.bottom, view).toBeLessThanOrEqual(bar.top);
+        expect(bar.left, view).toBe(end.left);
+    }
+    await main.evaluate(() => window.demoShell.showView("player"));
+    await expect(frame).toHaveClass(/kit-edge-to-edge/);
+    await expect(dock).toHaveAttribute("data-bs-theme", "dark");
+});
+
 test("Escape leaves full screen, unless the app or a prompt has used it; so does a view the menu asks for", async ({ demo }) => {
     const main = await openPlayer(demo);
     // What the page asks the main process for.
@@ -144,6 +173,21 @@ test("Escape leaves full screen, unless the app or a prompt has used it; so does
     await main.evaluate(() => document.addEventListener("keydown", (event) => event.preventDefault(), { once: true }));
     await main.keyboard.press("Escape");
     expect(await asked(), "the app used it").toEqual([]);
+
+    // A grid of cards is cleared, and full screen stays until the next Escape.
+    await main.evaluate(() => {
+        const box = document.createElement("div");
+        document.getElementById("player-view").append(box);
+        window.grid = window.kit.ui.cardGrid(box, { view: "player" });
+        window.grid.add(window.kit.ui.card({ name: "clip.mp4", icon: "movie" }));
+    });
+    await main.keyboard.press("Control+a");
+    await expect(main.locator(".kit-card.selected")).toHaveCount(1);
+    await main.keyboard.press("Escape");
+    await expect(main.locator(".kit-card.selected")).toHaveCount(0);
+    expect(await asked(), "the grid used it").toEqual([]);
+    await main.keyboard.press("Escape");
+    expect(await asked()).toEqual([false]);
 
     // A prompt is closed, and full screen stays.
     await main.evaluate(() => void window.kit.ui.confirm({ title: "Remove This File?", body: "It stays on disk.", choices: [{ value: "no", label: "Cancel" }, { value: "yes", label: "Remove" }], cancel: "no", defaultChoice: "no" }));
@@ -253,6 +297,14 @@ test("mountShell() refuses a dock that isn't an element, a wrong onFullScreenCha
         }
     }, options);
     expect(await said({ dock: "dock" })).toBe("kit.ui.mountShell(): dock must be an element.");
+    expect(await main.evaluate(() => {
+        try {
+            window.kit.ui.mountShell({ title: "Again", sections: [{ view: "a", label: "A", icon: "add", element: document.createElement("div"), edgeToEdge: "yes" }] });
+            return null;
+        } catch (err) {
+            return err.message;
+        }
+    })).toBe("kit.ui.mountShell(): sections[0].edgeToEdge must be true or false.");
     expect(await said({ onFullScreenChange: true })).toBe("kit.ui.mountShell(): onFullScreenChange must be a function.");
     expect(await main.evaluate(() => window.demoShell.setFullScreen("yes").catch((err) => err.message))).toBe("kit.ui.mountShell(): setFullScreen() takes true or false.");
 });

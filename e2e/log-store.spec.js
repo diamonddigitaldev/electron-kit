@@ -74,7 +74,8 @@ test("a setting the demo kept outside the settings, from before the kit, is carr
 test("a damaged config.json is put aside, and the demo opens with its defaults", async ({ demo }) => {
     await demo.mainWindow();
     const config = path.join(demo.profile, "config.json");
-    // Cut short, as a power cut can leave it.
+    // Cut short, as a power cut can leave it: with the app gone, or it would save over it as it closed.
+    await demo.app.close();
     const damaged = '{ "settings": { "showAccentSample": fal';
     fs.writeFileSync(config, damaged);
     await demo.relaunch();

@@ -55,7 +55,7 @@ async function init() {
     const shell = window.kit.ui.mountShell({
         title: "Sample Player",
         sections: [
-            { view: "player", label: "Player", icon: "play_circle", element: $("player-view") },
+            { view: "player", label: "Player", icon: "play_circle", element: $("player-view"), edgeToEdge: true },
             { view: "list", label: "Queue", icon: "queue_music", element: $("list-view") },
         ],
         toolbar: $("toolbar"),

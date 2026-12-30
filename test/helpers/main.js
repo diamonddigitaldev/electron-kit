@@ -234,10 +234,12 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
         isFullScreen() {
             return this.state.fullScreen;
         }
-        /** Go full screen or leave it, and say so, as Electron does when the system agrees. */
+        /** Go full screen or leave it, and say so, as Electron does: it sees to the menu bar itself, just after. */
         setFullScreen(on) {
             this.state.fullScreen = on;
             this.emit(on ? "enter-full-screen" : "leave-full-screen");
+            if (on) this.state.menuBarBefore = this.state.menuBar;
+            this.state.menuBar = on ? false : this.state.menuBarBefore;
         }
         isMenuBarVisible() {
             return this.state.menuBar;

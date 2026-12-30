@@ -206,9 +206,13 @@ function createFiles({ files, except = [], firstAtOnce = false, main, noWindow =
     /** A main window was made: what's gathered goes to its page once it has loaded, and again after each load. */
     function mainCreated(win) {
         const contents = win.webContents;
+        more = false;
         contents.on("did-start-navigation", (details) => {
             // A new page in the main frame can't take files until it has loaded.
-            if (details?.isMainFrame && !details.isSameDocument) loaded.delete(contents);
+            if (!details?.isMainFrame || details.isSameDocument) return;
+            loaded.delete(contents);
+            // Nor has it had any for the next ones to be more of.
+            more = false;
         });
         contents.on("did-finish-load", () => {
             loaded.add(contents);

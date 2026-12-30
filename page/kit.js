@@ -37,8 +37,9 @@
 // content's edges and as tall as the app makes it (a player's controls), and
 // the app hides it with its own hidden attribute. When the main window is made
 // with fullScreen: true, shell.setFullScreen(true) asks for full screen: the
-// rail, the header and the bottom bar are hidden, the view fills the screen
-// and the dock floats over it, until Escape or shell.setFullScreen(false).
+// rail, the header and the bottom bar are hidden, until Escape or
+// shell.setFullScreen(false). A section with edgeToEdge: true (a picture) then
+// fills the screen, and the dock floats over it; under any other it stays put.
 // onFullScreenChange(on) hears each change.
 //
 // kit.ui.toast(message, { type, timeout, action }) shows a toast under the
@@ -124,13 +125,14 @@
         if (!Array.isArray(sections)) fail("sections must be a list.");
         const views = new Set(["settings"]);
         for (const [i, section] of sections.entries()) {
-            const { view, label, icon: glyph, element } = section ?? {};
+            const { view, label, icon: glyph, element, edgeToEdge } = section ?? {};
             if (typeof view !== "string" || !VIEW_NAME.test(view)) fail(`sections[${i}].view must be a lowercase name.`);
             if (views.has(view)) fail(`sections[${i}].view "${view}" is taken.`);
             views.add(view);
             if (typeof label !== "string" || label === "") fail(`sections[${i}].label must be its name.`);
             if (typeof glyph !== "string" || glyph === "") fail(`sections[${i}].icon must be a Material Icons Round glyph.`);
             if (!(element instanceof Element)) fail(`sections[${i}].element must be the section's element.`);
+            if (edgeToEdge !== undefined && typeof edgeToEdge !== "boolean") fail(`sections[${i}].edgeToEdge must be true or false.`);
         }
         if (toolbar !== undefined && !(toolbar instanceof Element)) fail("toolbar must be an element.");
         if (dock !== undefined && !(dock instanceof HTMLElement)) fail("dock must be an element.");
@@ -1377,8 +1379,9 @@
 
     // -- The shell -------------------------------------------------------------
 
-    /** The frame's class in full screen (kit.css). */
+    /** The frame's class in full screen, and the one it has too while the view showing is an edge-to-edge one (kit.css). */
     const FULL_SCREEN = "kit-full-screen";
+    const EDGE_TO_EDGE = "kit-edge-to-edge";
 
     /**
      * Build the app's frame around its sections: the nav rail, the header and
@@ -1482,8 +1485,27 @@
             }
         }
 
+        // An edge-to-edge view in full screen has the dock over it. A picture could be any colour, so the dock is
+        // dark in both themes meanwhile, and so is everything in it.
+        const edgeToEdge = new Set(sections.filter((section) => section.edgeToEdge).map(({ view }) => view));
+        /** The theme the app gave its dock itself, if any. */
+        let dockTheme = null;
+        function fitScreen() {
+            const on = full && edgeToEdge.has(current);
+            if (on === frame.classList.contains(EDGE_TO_EDGE)) return;
+            frame.classList.toggle(EDGE_TO_EDGE, on);
+            if (!dock) return;
+            if (on) {
+                dockTheme = dock.getAttribute("data-bs-theme");
+                dock.setAttribute("data-bs-theme", "dark");
+            } else if (dockTheme === null) dock.removeAttribute("data-bs-theme");
+            else dock.setAttribute("data-bs-theme", dockTheme);
+        }
+
         // Routing: one route between views, from the rail, the menu, or the app.
         let current = null;
+        /** Whether the window is full screen, as the kit's main process last said. */
+        let full = false;
         function showView(view) {
             if (!views.has(view) || view === current) return;
             current = view;
@@ -1495,6 +1517,7 @@
                 else item.removeAttribute("aria-current");
             }
             for (const [name, element] of views) element.classList.toggle("kit-view-hidden", name !== view);
+            fitScreen();
             checkIfSeen();
             onViewChange?.(view);
         }
@@ -1516,11 +1539,8 @@
         });
 
         // Full screen: the kit's main process says when it starts and ends, whoever asked for it.
-        let full = false;
         /** What had the focus in a part full screen hides, to give it back. */
         let hidFocus = null;
-        /** The theme the app gave its dock itself, if any. */
-        let dockTheme = null;
         function showFullScreen(on) {
             if (on === full) return;
             full = on;
@@ -1530,13 +1550,7 @@
                 hidFocus = [rail, header, bar?.element].some((part) => part?.contains(active)) ? active : null;
             }
             frame.classList.toggle(FULL_SCREEN, on);
-            if (dock) {
-                // Over a picture, the dock is dark in both themes, and so is everything in it.
-                if (on) dockTheme = dock.getAttribute("data-bs-theme");
-                if (on) dock.setAttribute("data-bs-theme", "dark");
-                else if (dockTheme === null) dock.removeAttribute("data-bs-theme");
-                else dock.setAttribute("data-bs-theme", dockTheme);
-            }
+            fitScreen();
             if (!on && document.activeElement === document.body) hidFocus?.focus();
             onFullScreenChange?.(on);
         }
@@ -2273,6 +2287,8 @@
                 event.preventDefault();
                 selectAll();
             } else if (event.key === "Escape") {
+                // Used, if there was a selection to clear: in full screen, it doesn't leave that too.
+                if (selected.size > 0) event.preventDefault();
                 clear();
             }
         }, { view });

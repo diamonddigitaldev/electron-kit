@@ -97,15 +97,24 @@ function checkMain(options) {
 function followFullScreen(win) {
     const hasMenuBar = process.platform !== "darwin";
     let full = false;
-    let menuBarShown = true;
+    // Asked for full screen, Electron hides the menu bar itself, just after it says so, and brings it back. Not
+    // when the system goes full screen on its own, so the kit then does what's left, and undoes only that.
+    let hidMenuBar = false;
+    const fitMenuBar = () => {
+        if (win.isDestroyed()) return;
+        if (full && win.isMenuBarVisible()) {
+            hidMenuBar = true;
+            win.setMenuBarVisibility(false);
+        } else if (!full && hidMenuBar) {
+            hidMenuBar = false;
+            win.setMenuBarVisibility(true);
+        }
+    };
     const changed = (on) => {
-        // Said twice (a page's own full screen inside the window's), it would forget the menu bar was there.
+        // Said twice (a page's own full screen inside the window's), it's one change.
         if (on === full || win.isDestroyed()) return;
         full = on;
-        if (hasMenuBar) {
-            if (on) menuBarShown = win.isMenuBarVisible();
-            win.setMenuBarVisibility(on ? false : menuBarShown);
-        }
+        if (hasMenuBar) setImmediate(fitMenuBar);
         win.webContents.send(PUSH.WINDOW_FULL_SCREEN, on);
     };
     win.on("enter-full-screen", () => changed(true));
