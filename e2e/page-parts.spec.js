@@ -513,6 +513,13 @@ test("a list box is lit no more once the files leave, though what they were over
     }, [type, selector]);
     await fire("dragenter", "#queue .kit-card .kit-card-name");
     await expect(area).toHaveClass(/drag-over/);
+    // From a child back onto what it's in: the child's dragleave comes last, and passes through that too.
+    await fire("dragenter", "#queue .kit-card");
+    await fire("dragleave", "#queue .kit-card .kit-card-name");
+    await expect(area).toHaveClass(/drag-over/);
+    await fire("dragenter", "#queue .kit-card .kit-card-name");
+    await fire("dragleave", "#queue .kit-card");
+    await expect(area).toHaveClass(/drag-over/);
     // Redrawn under the files: the browser says they're over what's there now, and its dragleave goes to what's gone.
     await main.evaluate(() => document.querySelector("#queue .kit-card .kit-card-name").remove());
     await fire("dragenter", "#queue .kit-card");

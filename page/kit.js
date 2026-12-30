@@ -1857,7 +1857,10 @@
          * area. On the element itself, not the area: one taken out of the page
          * under the files is told, and nothing round it is.
          */
-        const left = () => light(null);
+        const left = (event) => {
+            // Not one passing through, from a child of it they were over before.
+            if (event.target === over) light(null);
+        };
         const light = (target) => {
             over?.removeEventListener("dragleave", left);
             over = target;
