@@ -579,8 +579,17 @@
      */
     let toastsWaiting = null;
 
+    /**
+     * Closes the dialog that's open if the app has taken its element out of the
+     * page, which closes nothing by itself: null with none open (showModal()).
+     * @type {(() => void) | null}
+     */
+    let closeIfRemoved = null;
+
     /** Show a toast now, or once the dialog opening or closing has. */
     function showToast(note) {
+        // Straight after the element was removed, their host is still in it.
+        closeIfRemoved?.();
         if (toastsWaiting) {
             toastsWaiting.push(note);
             return;
@@ -649,7 +658,11 @@
             left = true;
             // The page stays out of reach until the dialog has closed.
             holdToasts(host);
-            if (over && host.isConnected && home.isConnected) home.moveBefore(host, next?.parentNode === home ? next : null);
+            if (!over || !home.isConnected) return;
+            const before = next?.parentNode === home ? next : null;
+            if (host.isConnected) home.moveBefore(host, before);
+            // Out of the page with the dialog, where moveBefore() can't bring it back from.
+            else if (dialog.contains(host)) home.insertBefore(host, before);
         };
         return {
             leave,
@@ -785,7 +798,11 @@
     let dialogParts = null;
 
     function confirmDialog() {
-        if (dialogParts) return dialogParts;
+        if (dialogParts) {
+            // The app may have taken it out of the page.
+            if (!dialogParts.dialog.isConnected) document.body.append(dialogParts.dialog);
+            return dialogParts;
+        }
         const glyph = icon("help_outline", "kit-dialog-icon");
         const title = el("span", { attrs: { id: "kit-dialog-title" } });
         const closeButton = el("button", { className: "btn-close", attrs: { type: "button", "aria-label": "Close" } });
@@ -871,7 +888,9 @@
      * backdrop where backdrop is true. Closing is what calls onClosed, with
      * the answer. A modal <dialog> gives the focus back to what had it once it
      * closes, by itself. focus() gives what the focus may start on, the first
-     * that takes it. Toasts show over the dialog while it's open.
+     * that takes it. Toasts show over the dialog while it's open. If the app
+     * takes its element out of the page, that answers cancel too, unless it was
+     * answered already.
      * @param {HTMLDialogElement} dialog
      * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement[], onClosed: (value: any) => void }} how
      * @returns {(value: any) => void} answer
@@ -922,6 +941,8 @@
         function onClose() {
             // Not left to close the next dialog, which may open in this one's place at once.
             clearTimeout(fallback);
+            removals.disconnect();
+            closeIfRemoved = null;
             toasts.closed();
             dialog.removeEventListener("cancel", onCancel);
             dialog.removeEventListener("pointerdown", onPress);
@@ -939,8 +960,16 @@
         dialog.addEventListener("close", onClose);
         closeButton.addEventListener("click", onCloseButton);
 
+        const removals = new MutationObserver(() => closeIfRemoved?.());
         dialog.showModal();
         toasts = toastsOver(dialog);
+        closeIfRemoved = () => {
+            if (dialog.isConnected || !dialog.open) return;
+            toasts.leave();
+            // Its close event comes as it does for any other, and onClose does the rest.
+            dialog.close();
+        };
+        removals.observe(document, { childList: true, subtree: true });
         // One that's hidden, disabled or can't take the focus is passed over.
         for (const control of focus()) {
             const before = document.activeElement;

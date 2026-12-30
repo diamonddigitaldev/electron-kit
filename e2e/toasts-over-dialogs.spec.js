@@ -208,6 +208,58 @@ test("a form the app takes out of the page as it opens doesn't hold the toasts b
     await expect(main.locator(".toast-body")).toHaveText(["Saved."]);
 });
 
+test("an open form or prompt the app takes out of the page counts as cancelled: the toasts stay, and the next one opens", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(() => {
+        const host = Object.assign(document.createElement("div"), { id: "toast-host", className: "toast-host" });
+        host.setAttribute("aria-live", "polite");
+        document.body.prepend(host);
+    });
+    await toast(main, "Still here.");
+    await main.waitForTimeout(300);
+    /** Take the open dialog's element out, with a toast straight after it, and say where the toasts are by then. */
+    const remove = (message) => main.evaluate((message) => {
+        document.querySelector("dialog[open]").remove();
+        window.toasts.push(window.kit.ui.toast(message, { timeout: 0 }));
+        return [document.querySelectorAll("#toast-host").length, document.body.firstElementChild.id];
+    }, message);
+    const bodies = main.locator(".toast-body");
+
+    await openForm(main);
+    await ask(main);
+    await expect.poll(() => hostIn(main)).toBe("A Form");
+    expect(await remove("After the form.")).toEqual([1, "toast-host"]);
+    expect(await main.evaluate(() => window.form.closed)).toBe(false);
+
+    // The prompt that waited behind it. Its element is used again, so it has to come back.
+    await expect.poll(() => hostIn(main)).toBe("Remove Will?");
+    await expect(bodies).toHaveText(["Still here.", "After the form."]);
+    expect(await onTop(main.locator(".toast-note").first())).toBe(true);
+    // One read out already isn't read out again.
+    expect(await spoken(main, 0)).toEqual([null, "off", "polite"]);
+    expect(await remove("After the prompt.")).toEqual([1, "toast-host"]);
+    await expect.poll(() => main.evaluate(() => window.answer)).toBe(false);
+    await expect(bodies).toHaveText(["Still here.", "After the form.", "After the prompt."]);
+
+    await ask(main);
+    await expect.poll(() => hostIn(main)).toBe("Remove Will?");
+    await main.getByRole("button", { name: "Confirm" }).click();
+    await expect.poll(() => main.evaluate(() => window.answer)).toBe(true);
+
+    // Taken out as it fades, it keeps the answer it was given.
+    await openForm(main);
+    await expect.poll(() => hostIn(main)).toBe("A Form");
+    expect(await main.evaluate(() => {
+        window.form.close(true);
+        window.form.element.remove();
+        return window.form.closed;
+    })).toBe(true);
+    await expect(main.locator("dialog[open]")).toHaveCount(0);
+    await expect(bodies).toHaveCount(3);
+    await main.locator(".toast-close").first().click();
+    await expect(bodies).toHaveCount(2);
+});
+
 test("a drag from a toast to the backdrop doesn't answer a prompt; a click there does", async ({ demo }) => {
     const main = await demo.mainWindow();
     await ask(main);
