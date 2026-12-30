@@ -13,7 +13,8 @@
 // migration), its credits, its own menu item and a log in a file, so every
 // piece of the kit is in use. It logs what it was opened with, which the log
 // keeps without any folder. Its menu starts some sample work, which goes on in
-// the system tray when the window is closed.
+// the system tray when the window is closed. It also shows a sample player in
+// place of the demo's page (player.html): the dock, and full screen.
 
 const path = require("path");
 const { BrowserWindow } = require("electron");
@@ -46,17 +47,20 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
         mainOnly: MAIN_ONLY_SETTINGS,
         checks: { exportFolder: (folder) => folder === null || (typeof folder === "string" && path.isAbsolute(folder)) },
         version: 1,
-        migrate: (settings) => {
+        // Before the kit, the demo kept its accent switch beside the settings, as a key of its own.
+        migrate: (settings, _from, old) => {
             delete settings.showGrid;
+            if (typeof old.accentSample === "boolean") settings.showAccentSample = old.accentSample;
             return settings;
         },
-        obsoleteKeys: ["recentFiles"],
+        obsoleteKeys: ["recentFiles", "accentSample"],
     },
     // debug.log in userData, redacted; or, for the memory log's tests, in
     // memory, on disk only while keepLogOnDisk is on.
     log: process.env.KIT_DEMO_LOG === "memory" ? "memory" : "file",
     // The files it's opened with (argv, a second launch) reach the page as files:opened.
-    files: true,
+    // For their tests, the first at once, as a player would have it.
+    files: process.env.KIT_DEMO_FILES === "first" ? { firstAtOnce: true } : true,
     credits: {
         lines: [
             ["Created and maintained by ", { text: "Diamond Digital Development", href: "https://diamonddigital.dev" }, "."],
@@ -78,6 +82,9 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
                 sampleWork.start();
                 setTimeout(sampleWork.finish, SAMPLE_WORK_MS);
             } },
+            { label: "Show Sample Player", click: () => kit.windows.main()?.loadFile(path.join(__dirname, "player.html")) },
+            // Whoever asks for full screen, the kit's frame follows.
+            { label: "Full Screen", accelerator: "F11", role: "togglefullscreen" },
         ],
     },
     // Closed with sample work going, the window hides and the demo goes on in
@@ -106,6 +113,7 @@ function createMainWindow() {
         title: "electron-kit Demo",
         show: false,
         webPreferences: { preload: path.join(__dirname, "preload.js") },
+        fullScreen: true,
     });
     win.once("ready-to-show", () => {
         win.show();

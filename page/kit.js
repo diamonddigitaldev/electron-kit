@@ -33,6 +33,14 @@
 // hidden until shell.statusBar.show(true): each item a button the app fills
 // (shell.statusBar.item(id).button), opening a panel above it that the app
 // fills too (.panel). kit.ui.statusLine() is a card's status line on its own.
+// With dock: element, that element sits under every view, in line with the
+// content's edges and as tall as the app makes it (a player's controls), and
+// the app hides it with its own hidden attribute. When the main window is made
+// with fullScreen: true, shell.setFullScreen(true) asks for full screen: the
+// rail, the header and the bottom bar are hidden, until Escape or
+// shell.setFullScreen(false). A section with edgeToEdge: true (a picture) then
+// fills the screen, and the dock floats over it; under any other it stays put.
+// onFullScreenChange(on) hears each change.
 //
 // kit.ui.toast(message, { type, timeout, action }) shows a toast under the
 // header; its action shows a list under the message (what was skipped).
@@ -109,7 +117,7 @@
     const VIEW_NAME = /^[a-z][a-z0-9-]*$/;
     const KIT_TABS = ["update", "credits"];
 
-    function checkOptions({ title, sections = [], toolbar, settingsTabs = [], onViewChange, busy, statusBar }) {
+    function checkOptions({ title, sections = [], toolbar, dock, settingsTabs = [], onViewChange, onFullScreenChange, busy, statusBar }) {
         const fail = (message) => {
             throw new Error(`kit.ui.mountShell(): ${message}`);
         };
@@ -117,15 +125,17 @@
         if (!Array.isArray(sections)) fail("sections must be a list.");
         const views = new Set(["settings"]);
         for (const [i, section] of sections.entries()) {
-            const { view, label, icon: glyph, element } = section ?? {};
+            const { view, label, icon: glyph, element, edgeToEdge } = section ?? {};
             if (typeof view !== "string" || !VIEW_NAME.test(view)) fail(`sections[${i}].view must be a lowercase name.`);
             if (views.has(view)) fail(`sections[${i}].view "${view}" is taken.`);
             views.add(view);
             if (typeof label !== "string" || label === "") fail(`sections[${i}].label must be its name.`);
             if (typeof glyph !== "string" || glyph === "") fail(`sections[${i}].icon must be a Material Icons Round glyph.`);
             if (!(element instanceof Element)) fail(`sections[${i}].element must be the section's element.`);
+            if (edgeToEdge !== undefined && typeof edgeToEdge !== "boolean") fail(`sections[${i}].edgeToEdge must be true or false.`);
         }
         if (toolbar !== undefined && !(toolbar instanceof Element)) fail("toolbar must be an element.");
+        if (dock !== undefined && !(dock instanceof HTMLElement)) fail("dock must be an element.");
         if (!Array.isArray(settingsTabs)) fail("settingsTabs must be a list.");
         const tabs = new Set(KIT_TABS);
         for (const [i, tab] of settingsTabs.entries()) {
@@ -137,6 +147,7 @@
             if (typeof render !== "function") fail(`settingsTabs[${i}].render must be a function.`);
         }
         if (onViewChange !== undefined && typeof onViewChange !== "function") fail("onViewChange must be a function.");
+        if (onFullScreenChange !== undefined && typeof onFullScreenChange !== "function") fail("onFullScreenChange must be a function.");
         if (busy !== undefined && typeof busy !== "function") fail("busy must be a function.");
         if (statusBar !== undefined) checkStatusBar(statusBar, fail);
     }
@@ -1330,7 +1341,8 @@
                 panel: body,
                 open() {
                     if (bar.hidden) fail(`statusBar.item("${id}").open(): the bar is hidden; show it first.`);
-                    openPanel(entry);
+                    // Out of sight in full screen, where a panel would open behind the page's back.
+                    if (!frame.classList.contains(FULL_SCREEN)) openPanel(entry);
                 },
                 close() {
                     closePanel(entry, { focusBack: dialog.contains(document.activeElement) });
@@ -1348,10 +1360,12 @@
         addEventListener("resize", () => open && place(open));
 
         frame.after(bar);
-        return {
+        /** Close the panel that's open, if one is. */
+        const closeOpen = () => open && closePanel(open);
+        const api = {
             show(visible) {
                 if (typeof visible !== "boolean") fail("statusBar.show() takes true or false.");
-                if (!visible && open) closePanel(open);
+                if (!visible) closeOpen();
                 bar.hidden = !visible;
                 frame.classList.toggle("kit-with-statusbar", visible);
             },
@@ -1360,19 +1374,32 @@
                 return entries.get(id);
             },
         };
+        return { api, element: bar, closeOpen };
     }
 
     // -- The shell -------------------------------------------------------------
 
     /**
+     * The Escapes a grid of cards has used to clear its selection, so they
+     * don't leave full screen too. Kept here, not said with preventDefault():
+     * the app's own Escape shortcuts (kit.keys.onKey()) still hear them.
+     */
+    const usedEscapes = new WeakSet();
+
+    /** The frame's class in full screen, and the one it has too while the view showing is an edge-to-edge one (kit.css). */
+    const FULL_SCREEN = "kit-full-screen";
+    const EDGE_TO_EDGE = "kit-edge-to-edge";
+
+    /**
      * Build the app's frame around its sections: the nav rail, the header and
      * the Settings view. See the top of this file.
      * @returns {{ showView(view: string): void, showSettings(tab?: string, options?: { focus?: boolean }): void, ready: Promise<void>,
+     *   setFullScreen(on: boolean): Promise<void>, readonly fullScreen: boolean,
      *   statusBar: null | { show(visible: boolean): void, item(id: string): { button: HTMLButtonElement, panel: HTMLElement, open(): void, close(): void, opened: boolean } } }}
      */
     function mountShell(options) {
         checkOptions(options);
-        const { title, sections = [], toolbar, settingsTabs = [], credits = {}, onViewChange, busy, statusBar } = options;
+        const { title, sections = [], toolbar, dock, settingsTabs = [], credits = {}, onViewChange, onFullScreenChange, busy, statusBar } = options;
         if (document.querySelector(".app-frame")) throw new Error("kit.ui.mountShell() was called twice.");
 
         // The rail: the app's sections, then Settings, then Collapse.
@@ -1402,9 +1429,12 @@
         const views = new Map([...sections.map(({ view, element }) => [view, element]), ["settings", settings.view]]);
         // The toolbar is for the app's sections: hidden on Settings (kit.css).
         toolbar?.classList.add("app-toolbar");
+        dock?.classList.add("app-dock");
+        const header = el("header", { className: "app-header" }, [el("h1", { className: "app-title", text: title }), toolbar]);
         const shell = el("div", { className: "app-shell" }, [
-            el("header", { className: "app-header" }, [el("h1", { className: "app-title", text: title }), toolbar]),
+            header,
             el("main", { className: "app-content" }, [...views.values()]),
+            dock,
         ]);
         for (const [view, element] of views) {
             element.classList.add("kit-view");
@@ -1462,8 +1492,27 @@
             }
         }
 
+        // An edge-to-edge view in full screen has the dock over it. A picture could be any colour, so the dock is
+        // dark in both themes meanwhile, and so is everything in it.
+        const edgeToEdge = new Set(sections.filter((section) => section.edgeToEdge).map(({ view }) => view));
+        /** The theme the app gave its dock itself, if any. */
+        let dockTheme = null;
+        function fitScreen() {
+            const on = full && edgeToEdge.has(current);
+            if (on === frame.classList.contains(EDGE_TO_EDGE)) return;
+            frame.classList.toggle(EDGE_TO_EDGE, on);
+            if (!dock) return;
+            if (on) {
+                dockTheme = dock.getAttribute("data-bs-theme");
+                dock.setAttribute("data-bs-theme", "dark");
+            } else if (dockTheme === null) dock.removeAttribute("data-bs-theme");
+            else dock.setAttribute("data-bs-theme", dockTheme);
+        }
+
         // Routing: one route between views, from the rail, the menu, or the app.
         let current = null;
+        /** Whether the window is full screen, as the kit's main process last said. */
+        let full = false;
         function showView(view) {
             if (!views.has(view) || view === current) return;
             current = view;
@@ -1475,6 +1524,7 @@
                 else item.removeAttribute("aria-current");
             }
             for (const [name, element] of views) element.classList.toggle("kit-view-hidden", name !== view);
+            fitScreen();
             checkIfSeen();
             onViewChange?.(view);
         }
@@ -1491,6 +1541,38 @@
         bridge()?.onShowView(({ view, tab } = {}) => {
             if (view === "settings") showSettings(tab, { focus: true });
             else showView(view);
+            // A view the menu asked for has no rail to leave it by in full screen.
+            if (full) leaveFullScreen();
+        });
+
+        // Full screen: the kit's main process says when it starts and ends, whoever asked for it.
+        /** What had the focus in a part full screen hides, to give it back. */
+        let hidFocus = null;
+        function showFullScreen(on) {
+            if (on === full) return;
+            full = on;
+            if (on) {
+                bar?.closeOpen();
+                const active = document.activeElement;
+                hidFocus = [rail, header, bar?.element].some((part) => part?.contains(active)) ? active : null;
+            }
+            frame.classList.toggle(FULL_SCREEN, on);
+            fitScreen();
+            if (!on && document.activeElement === document.body) hidFocus?.focus();
+            onFullScreenChange?.(on);
+        }
+
+        /** Ask for full screen, or to leave it. The frame follows once the window has. */
+        async function setFullScreen(on) {
+            if (typeof on !== "boolean") throw new Error("kit.ui.mountShell(): setFullScreen() takes true or false.");
+            await bridge()?.setFullScreen(on);
+        }
+        const leaveFullScreen = () => setFullScreen(false).catch(() => {});
+
+        // Escape leaves, unless the app, a menu or a prompt has used it. On the window, so it's heard after they are.
+        // Held down, it doesn't go on to leave after closing one of them.
+        addEventListener("keydown", (event) => {
+            if (full && event.key === "Escape" && !event.repeat && !event.defaultPrevented && !usedEscapes.has(event) && !modalOpen()) leaveFullScreen();
         });
 
         // Collapse: the labels hide visually, but stay each item's name; each item gets its label as a tooltip.
@@ -1511,6 +1593,8 @@
 
         const api = bridge();
         api?.onUpdateStatus((status) => showUpdate(status, { pushed: true }));
+        // A stand-in bridge in an app's own tests may not have these.
+        api?.onFullScreenChanged?.(showFullScreen);
         const ready = Promise.all([
             // The saved state is put in place at once, not animated.
             api?.getSettings().then((saved) => {
@@ -1524,11 +1608,22 @@
                 update.showInfo(info);
                 fillCredits(settings.pane("credits"), info, credits.logo);
             }),
+            // A page loaded again in full screen starts in it.
+            api?.isFullScreen?.().then(showFullScreen),
         ]).then(() => api?.getUpdateStatus()).then((status) => {
             if (status) showUpdate(status);
         });
 
-        return { showView, showSettings, ready, statusBar: bar };
+        return {
+            showView,
+            showSettings,
+            ready,
+            setFullScreen,
+            get fullScreen() {
+                return full;
+            },
+            statusBar: bar?.api ?? null,
+        };
     }
 
     // -- Progress ------------------------------------------------------------------
@@ -2199,6 +2294,7 @@
                 event.preventDefault();
                 selectAll();
             } else if (event.key === "Escape") {
+                if (selected.size > 0) usedEscapes.add(event);
                 clear();
             }
         }, { view });

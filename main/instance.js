@@ -18,6 +18,10 @@
 //   loaded (did-finish-load): none is lost to a page still loading. A launch
 //   with one of the app's own switches (start({ files: { except } }), such as
 //   Dropgate's --upload) is the app's to handle, so its files aren't taken.
+//   With start({ files: { firstAtOnce: true } }), for an app that opens a file
+//   the moment it's asked (a player), the first arrival isn't kept waiting:
+//   it's pushed at once, and what arrives in the 500 ms after it is gathered
+//   as ever and pushed as { more: true }, opened with the ones before.
 //
 // A path from argv is kept only if it isn't a switch, isn't the app itself,
 // and is something on disk. The log says how many files were opened, never
@@ -52,25 +56,27 @@ function filePathsFromArgv(argv, { isPackaged, appPath, exists = fs.existsSync }
 }
 
 /**
- * Check start()'s files: true, or { except }, the switches that mark a launch
- * as the app's own to handle ("--upload"). Returns them, or null for no files.
+ * Check start()'s files: true, or { except, firstAtOnce }: the switches that
+ * mark a launch as the app's own to handle ("--upload"), and whether the first
+ * arrival goes to the page without the wait. Returns both, or null for no files.
  * @param {unknown} files
- * @returns {string[] | null}
+ * @returns {{ except: string[], firstAtOnce: boolean } | null}
  */
 function checkFiles(files) {
     if (files === undefined || files === false) return null;
-    if (files === true) return [];
+    if (files === true) return { except: [], firstAtOnce: false };
     if (files !== null && typeof files === "object" && !Array.isArray(files)) {
         for (const key of Object.keys(files)) {
-            if (key !== "except") throw new Error(`kit.start(): files.${key} isn't an option. It takes except.`);
+            if (!["except", "firstAtOnce"].includes(key)) throw new Error(`kit.start(): files.${key} isn't an option. It takes except and firstAtOnce.`);
         }
-        const except = files.except ?? [];
+        const { except = [], firstAtOnce = false } = files;
         if (!Array.isArray(except) || !except.every((arg) => typeof arg === "string" && /^--[a-z0-9][a-z0-9-]*$/.test(arg))) {
             throw new Error("kit.start(): files.except must be switches, such as [\"--upload\"].");
         }
-        return [...except];
+        if (typeof firstAtOnce !== "boolean") throw new Error("kit.start(): files.firstAtOnce must be true or false.");
+        return { except: [...except], firstAtOnce };
     }
-    throw new Error("kit.start(): files must be true or false, or { except: [switches] }.");
+    throw new Error("kit.start(): files must be true or false, or { except: [switches], firstAtOnce }.");
 }
 
 /**
@@ -105,15 +111,20 @@ function takeLock() {
 
 /**
  * The files the app is asked to open, pushed to its main window's page.
- * @param {{ files: boolean, except?: string[], main: () => Electron.BrowserWindow | null, noWindow?: () => void, log?: { info(...args: unknown[]): void } }} options
+ * @param {{ files: boolean, except?: string[], firstAtOnce?: boolean, main: () => Electron.BrowserWindow | null, noWindow?: () => void, log?: { info(...args: unknown[]): void } }} options
  *   files: whether the app takes files at all. except: the switches that make
- *   a launch the app's own to handle. main: its main window, or null.
+ *   a launch the app's own to handle. firstAtOnce: the first arrival isn't
+ *   gathered, and the page is told which came with it. main: its main window,
+ *   or null.
  *   noWindow: hears of a second launch when there's none, unless that launch
  *   is the app's own to handle.
  */
-function createFiles({ files, except = [], main, noWindow = () => {}, log }) {
+function createFiles({ files, except = [], firstAtOnce = false, main, noWindow = () => {}, log }) {
     let pending = [];
+    // Set while arrivals are being gathered.
     let timer = null;
+    // With firstAtOnce: whether what's pending came with what was pushed last.
+    let more = false;
     // The page of each main window that has loaded. Not webContents.isLoading(): that can still be true in
     // did-finish-load (the page's fonts, fetched after it), and then neither the timer nor did-finish-load
     // would push the files, and they'd wait for ever.
@@ -126,7 +137,12 @@ function createFiles({ files, except = [], main, noWindow = () => {}, log }) {
         const batch = pending;
         pending = [];
         log?.info(`Opening ${batch.length === 1 ? "1 file" : `${batch.length} files`}.`);
-        win.webContents.send(PUSH.FILES_OPENED, batch);
+        if (!firstAtOnce) {
+            win.webContents.send(PUSH.FILES_OPENED, batch);
+            return;
+        }
+        win.webContents.send(PUSH.FILES_OPENED, batch, { more });
+        more = timer !== null;
     }
 
     /** Whether a launch's argv is the app's own to handle: it holds one of the except switches. */
@@ -134,14 +150,20 @@ function createFiles({ files, except = [], main, noWindow = () => {}, log }) {
         return argv.some((arg) => except.includes(arg));
     }
 
-    /** Gather some paths, and push them all 500 ms after the last arrives. */
+    /** Gather some paths, and push them all 500 ms after the last arrives; with firstAtOnce, the first of them now. */
     function queue(paths) {
         if (!files) return;
         const usable = paths.filter((p) => typeof p === "string" && p !== "" && !p.startsWith("-"));
         if (usable.length === 0) return;
+        const first = timer === null;
+        if (first && pending.length === 0) more = false;
         pending.push(...usable);
         clearTimeout(timer);
-        timer = setTimeout(flush, FILES_BATCH_MS);
+        timer = setTimeout(() => {
+            timer = null;
+            flush();
+        }, FILES_BATCH_MS);
+        if (firstAtOnce && first) flush();
     }
 
     /**
@@ -153,8 +175,14 @@ function createFiles({ files, except = [], main, noWindow = () => {}, log }) {
         if (!files) throw new Error("kit.files.open(): start() wasn't given files: true.");
         if (!Array.isArray(paths) || !paths.every((p) => typeof p === "string" && p !== "")) throw new Error("kit.files.open(): paths must be a list of paths.");
         if (paths.length === 0) return;
-        pending.push(...paths);
         clearTimeout(timer);
+        timer = null;
+        // Picked by the person now, so they're not more of what's still being gathered: that goes first, on its own.
+        if (firstAtOnce) {
+            flush();
+            if (pending.length === 0) more = false;
+        }
+        pending.push(...paths);
         flush();
     }
 
@@ -178,9 +206,13 @@ function createFiles({ files, except = [], main, noWindow = () => {}, log }) {
     /** A main window was made: what's gathered goes to its page once it has loaded, and again after each load. */
     function mainCreated(win) {
         const contents = win.webContents;
+        more = false;
         contents.on("did-start-navigation", (details) => {
             // A new page in the main frame can't take files until it has loaded.
-            if (details?.isMainFrame && !details.isSameDocument) loaded.delete(contents);
+            if (!details?.isMainFrame || details.isSameDocument) return;
+            loaded.delete(contents);
+            // Nor has it had any for the next ones to be more of.
+            more = false;
         });
         contents.on("did-finish-load", () => {
             loaded.add(contents);

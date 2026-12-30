@@ -133,6 +133,9 @@ function fakeElectronStore(data) {
         delete(key) {
             delete data[key];
         }
+        get store() {
+            return structuredClone(data);
+        }
     }
     return { module: { default: Store }, counts };
 }
@@ -196,7 +199,7 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
             super();
             this.options = options;
             this.bounds = { x: options.x ?? 100, y: options.y ?? 100, width: options.width, height: options.height };
-            this.state = { destroyed: false, minimized: false, maximized: false, fullScreen: false, shown: options.show ?? true, focused: false, restored: 0 };
+            this.state = { destroyed: false, minimized: false, maximized: false, fullScreen: false, menuBar: true, shown: options.show ?? true, focused: false, restored: 0 };
             this.loaded = null;
             const contents = new EventEmitter();
             contents.sent = [];
@@ -230,6 +233,19 @@ function loadMain({ appReady = true, version = "1.2.3", name = "Kit Demo", store
         }
         isFullScreen() {
             return this.state.fullScreen;
+        }
+        /** Go full screen or leave it, and say so, as Electron does: it sees to the menu bar itself, just after. */
+        setFullScreen(on) {
+            this.state.fullScreen = on;
+            this.emit(on ? "enter-full-screen" : "leave-full-screen");
+            if (on) this.state.menuBarBefore = this.state.menuBar;
+            this.state.menuBar = on ? false : this.state.menuBarBefore;
+        }
+        isMenuBarVisible() {
+            return this.state.menuBar;
+        }
+        setMenuBarVisibility(visible) {
+            this.state.menuBar = visible;
         }
         restore() {
             this.state.minimized = false;

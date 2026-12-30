@@ -58,3 +58,32 @@ test("a second launch hands its files to the first, which comes forward, and qui
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test.describe("the first file at once", () => {
+    test.use({ demoEnv: { KIT_DEMO_FILES: "first" } });
+
+    test("a file goes to the page as it arrives, and those that come with it follow as more", async ({ demo }) => {
+        const main = await demo.mainWindow();
+        await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Show Sample Player").click());
+        await main.waitForURL(/player\.html$/);
+        await expect(main.locator("body[data-ready=true]")).toBeAttached();
+        const { dir, files: [one, two, three] } = someFiles(["one.mp4", "two.mp4", "three.mp4"]);
+        const opened = () => main.evaluate(() => window.filesOpened.splice(0));
+        try {
+            expect(await demo.launchSecond([one])).toBe(0);
+            await expect.poll(opened).toEqual([[[one], { more: false }]]);
+            // Past the 500 ms, the next is a first again. Opened together, as Explorer does it: a launch for each.
+            // The launches are the system's to time, so they're said here as the app hears them.
+            await main.waitForTimeout(700);
+            await demo.app.evaluate(({ app }, files) => {
+                // From source, the app's own folder comes first; packaged, there's only the file.
+                const own = app.isPackaged ? [process.execPath] : [process.execPath, app.getAppPath()];
+                for (const file of files) app.emit("second-instance", {}, [...own, file], "");
+            }, [two, three]);
+            await main.waitForTimeout(700);
+            expect(await opened()).toEqual([[[two], { more: false }], [[three], { more: true }]]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+});

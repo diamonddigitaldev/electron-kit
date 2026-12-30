@@ -29,7 +29,11 @@ const BRIDGE = {
     onUpdateStatus: { on: PUSH.UPDATE_STATUS },
     onThemeChanged: { on: PUSH.THEME_CHANGED },
     onShowView: { on: PUSH.VIEW_SHOW },
-    onFilesOpened: { on: PUSH.FILES_OPENED },
+    // Its second value, { more }, comes only with files.firstAtOnce.
+    onFilesOpened: { on: PUSH.FILES_OPENED, how: true },
+    isFullScreen: { invoke: INVOKE.WINDOW_GET_FULL_SCREEN },
+    setFullScreen: { invoke: INVOKE.WINDOW_SET_FULL_SCREEN, args: [true] },
+    onFullScreenChanged: { on: PUSH.WINDOW_FULL_SCREEN },
     // Asks no channel: Electron's webUtils answers it in the renderer.
     getPathForFile: { local: true },
 };
@@ -98,8 +102,9 @@ test("each kitAPI method that listens hands its callback the payload alone, and 
         const [{ method, channel: on, args: [listener] }] = calls;
         assert.deepEqual({ method, on }, { method: "on", on: channel }, `kitAPI.${name}()`);
         // Electron calls the listener with the IPC event first, which the page must never get.
+        listener({ sender: "ipcRenderer itself", ports: [] }, "dark");
         listener({ sender: "ipcRenderer itself", ports: [] }, "dark", "a second argument");
-        assert.deepEqual(received, [["dark"]], `kitAPI.${name}()'s callback`);
+        assert.deepEqual(received, [["dark"], BRIDGE[name].how ? ["dark", "a second argument"] : ["dark"]], `kitAPI.${name}()'s callback`);
 
         assert.equal(typeof stop, "function", `kitAPI.${name}() returns a function that stops listening`);
         stop();

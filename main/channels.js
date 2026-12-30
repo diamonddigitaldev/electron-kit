@@ -20,6 +20,8 @@ const INVOKE = Object.freeze({
     UPDATE_DOWNLOAD: "update:download",
     UPDATE_INSTALL: "update:install",
     UPDATE_GET_STATUS: "update:get-status",
+    WINDOW_GET_FULL_SCREEN: "window:get-full-screen",
+    WINDOW_SET_FULL_SCREEN: "window:set-full-screen",
 });
 
 /** Channels the kit pushes to the page (webContents.send), which the page only listens to. */
@@ -28,6 +30,7 @@ const PUSH = Object.freeze({
     VIEW_SHOW: "view:show",
     UPDATE_STATUS: "update:status",
     FILES_OPENED: "files:opened",
+    WINDOW_FULL_SCREEN: "window:full-screen",
 });
 
 /** Every shared channel. */

@@ -194,6 +194,20 @@ test("a selected card looks it: the accent's border and active wash, stronger wh
 
 // -- The keys --------------------------------------------------------------------------
 
+test("an Escape that clears a grid's selection still reaches the page's other shortcuts", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await main.evaluate(() => {
+        window.escapes = [];
+        window.kit.keys.onKey((event) => event.key === "Escape" && window.escapes.push(event.defaultPrevented));
+    });
+    await main.keyboard.press("Control+a");
+    await expect(main.locator("#queue .kit-card.selected")).not.toHaveCount(0);
+    await main.keyboard.press("Escape");
+    await expect(main.locator("#queue .kit-card.selected")).toHaveCount(0);
+    expect(await main.evaluate(() => window.escapes)).toEqual([false]);
+});
+
 test("Ctrl+A selects every card and Escape clears, only in the grid's view; never while typing or under a prompt; Delete is left to the app", async ({ demo }) => {
     const main = await demo.mainWindow();
     await buildGrid(main);

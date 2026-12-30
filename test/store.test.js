@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { createSettings, KIT_DEFAULTS, KIT_CHOICES, STORE_KEY, VERSION_KEY } = require("../main/store");
+const { createSettings, openPuttingAside, KIT_DEFAULTS, KIT_CHOICES, STORE_KEY, VERSION_KEY } = require("../main/store");
 const { loadMain, appPage, fakeAutoUpdater } = require("./helpers/main");
 const { INVOKE } = require("../main/channels");
 
@@ -24,6 +24,9 @@ function memoryStore(data = {}) {
         open: () => {
             opened++;
             return {
+                get store() {
+                    return structuredClone(data);
+                },
                 get: (key) => structuredClone(data[key]),
                 set: (key, value) => {
                     data[key] = structuredClone(value);
@@ -480,6 +483,45 @@ test("migrate() is told the version the file was at; a new file is at 0, and one
     assert.equal(newer.data[VERSION_KEY], 5);
 });
 
+test("migrate() is handed what the file holds outside the settings, as a copy, and what it takes from there is kept", () => {
+    // A store from before the app was on the kit: flat keys, and the window's bounds, which the kit reads itself.
+    const store = memoryStore({ volume: 0.4, loop: true, "eq.bass": { gain: 3 }, windowBounds: { width: 900, height: 600 } });
+    const seen = [];
+    const logged = [];
+    const options = {
+        defaults: { volume: 1, loop: false, eq: {} },
+        version: 1,
+        migrate: (settings, from, old) => {
+            seen.push([settings, from, structuredClone(old)]);
+            Object.assign(settings, { volume: old.volume, loop: old.loop, eq: old["eq.bass"] });
+            old.volume = 9;
+            old["eq.bass"].gain = 9;
+            return settings;
+        },
+        obsoleteKeys: ["volume"],
+        log: { info: (line) => logged.push(line) },
+        open: store.open,
+    };
+    const { volume, loop, eq } = createSettings(options).get();
+    assert.deepEqual({ volume, loop, eq: { ...eq } }, { volume: 0.4, loop: true, eq: { gain: 9 } });
+    assert.deepEqual(seen, [[{ volume: 0.4, loop: true, eq: { gain: 9 } }, 0, { volume: 0.4, loop: true, "eq.bass": { gain: 3 } }]]);
+    // A key the app didn't call obsolete stays as it was.
+    assert.deepEqual(store.data["eq.bass"], { gain: 3 });
+    assert.equal(store.data.loop, true);
+    assert.equal(Object.hasOwn(store.data, "volume"), false);
+    assert.deepEqual(logged, ["Settings version 1: removing the store's obsolete key volume."]);
+    // Once per version: at the next launch it isn't asked again.
+    createSettings(options).get();
+    assert.equal(seen.length, 1);
+});
+
+test("a new file has nothing outside the settings for migrate()", () => {
+    const store = memoryStore();
+    let old = null;
+    createSettings({ version: 1, migrate: (settings, _from, outside) => { old = outside; return settings; }, open: store.open }).get();
+    assert.deepEqual(old, {});
+});
+
 test("a migration that throws isn't marked done: it's tried again at the next use", () => {
     const store = memoryStore({ settings: { a: 1 } });
     let fail = true;
@@ -520,4 +562,43 @@ test("kit.start() migrates with the app's settings options and logs through the 
     const kit = main.start({ settings: { defaults: { concurrency: null, outputDir: null }, ...DFC_MIGRATION } });
     assert.deepEqual(kit.settings.get(), { concurrency: 2, outputDir: null, ...KIT });
     assert.deepEqual(stored, { settings: { concurrency: 2 }, settingsSchema: 2 });
+});
+
+/** A folder with a config.json in it, for the length of a test. */
+function configFile(t, text) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "electron-kit-store-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "config.json");
+    fs.writeFileSync(file, text);
+    return { dir, file };
+}
+
+/** Opens a file as electron-store does: a SyntaxError if it isn't JSON, nothing in it if it isn't there. */
+const readsJson = (file) => () => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {});
+
+test("a damaged file is put aside whole, the log says so, and the store opens again without it", (t) => {
+    for (const text of ["", "\0\0\0\0", '{ "settings": { "format": "fl']) {
+        const { dir, file } = configFile(t, text);
+        const warned = [];
+        const opened = openPuttingAside({ make: readsJson(file), file: () => file, log: { warn: (line) => warned.push(line) }, now: () => new Date("2026-12-30T02:50:11.123Z") });
+        assert.deepEqual(opened, {});
+        assert.deepEqual(fs.readdirSync(dir), ["config.damaged-2026-12-30T02-50-11-123Z.json"]);
+        assert.equal(fs.readFileSync(path.join(dir, "config.damaged-2026-12-30T02-50-11-123Z.json"), "utf8"), text);
+        assert.deepEqual(warned, ["The settings file was damaged. It's kept as config.damaged-2026-12-30T02-50-11-123Z.json, and the settings start again from their defaults."]);
+    }
+});
+
+test("a sound file is left alone, and so is one that can't be read or put aside: the error is thrown", (t) => {
+    const { dir, file } = configFile(t, '{ "settings": {} }');
+    assert.deepEqual(openPuttingAside({ make: readsJson(file), file: () => file }), { settings: {} });
+
+    const held = Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    assert.throws(() => openPuttingAside({ make: () => { throw held; }, file: () => file }), held);
+    assert.deepEqual(fs.readdirSync(dir), ["config.json"]);
+
+    // Damaged, but it can't be moved.
+    const warned = [];
+    const missing = path.join(dir, "gone", "config.json");
+    assert.throws(() => openPuttingAside({ make: () => JSON.parse(""), file: () => missing, log: { warn: (line) => warned.push(line) } }), SyntaxError);
+    assert.deepEqual(warned, ["The settings file is damaged, and couldn't be put aside (ENOENT)."]);
 });

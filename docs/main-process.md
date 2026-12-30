@@ -28,6 +28,8 @@ kit.windows.createMain({
   screen (a monitor unplugged) is dropped, and the window is centred. A maximised, minimised or full-screen
   window keeps its last normal bounds.
 - **One main window:** asked for again while it's open, it's restored, shown and focused.
+- **`fullScreen: true`** lets its page go full screen, and hides the menu bar meanwhile
+  ([Full Screen](shell.md#full-screen)).
 - `kit.windows.main()` is the main window, or `null`.
 - The app quits when its last window closes, bar on macOS, where an app stays until it's quit and its main
   window is made again when it's activated with none. An app with work to finish can go on in
@@ -160,6 +162,16 @@ From argv, a path is kept only if it isn't a switch, isn't the app's own folder,
 The app's own Open Files hands its picks over with `kit.files.open(paths)`: at once, after any still being
 gathered. The log says how many files were opened, never which.
 
+**The first file at once.** An app that starts on a file as it's opened, such as a player, can skip the wait with
+`start({ files: { firstAtOnce: true } })`. The first arrival goes to the page straight away. Any that come within
+500 ms of it are gathered as usual and follow, marked as more of the same:
+
+```js
+kitAPI.onFilesOpened((paths, { more }) => (more ? addToQueue(paths) : playNow(paths)));
+```
+
+Explorer starts one process per file, so the first to arrive may not be the first the person picked.
+
 A launch the app handles itself, such as Dropgate's "Share with Dropgate" (the file, then `--upload`), names
 its switch in `start({ files: { except: ["--upload"] } })`. A launch, first or second, with one of those
 switches has none of its files taken: the app reads them from argv, or from its own `second-instance`
@@ -220,11 +232,12 @@ a promise that rejects, is logged as an error: the change stays stored, and the 
 settings: {
     defaults: SETTINGS_DEFAULTS,
     version: 2,                                      // a whole number, from 1
-    migrate: (settings, from) => {                   // what's stored; return what's kept
+    migrate: (settings, from, old) => {              // what's stored; return what's kept
         for (const key of ["outputRouting", "outputDir"]) delete settings[key];
+        if (from === 0 && typeof old.volume === "number") settings.volume = old.volume;
         return settings;
     },
-    obsoleteKeys: ["presets", "pipelines"],          // the store's other keys, deleted
+    obsoleteKeys: ["presets", "volume"],             // the store's other keys, deleted
 },
 ```
 
@@ -234,6 +247,15 @@ and logged too. Then the version is stored beside the settings as `settingsSchem
 version: an unconditional prune would eat a value a later version wrote, on its next launch. It runs as the
 store is first opened, so nothing reads a setting it's about to remove. A migration that throws isn't marked
 done, and a file written by a newer version is left as it is.
+
+**Settings from before the kit.** An app that kept its settings as keys of their own in `config.json` finds them
+in `old`, `migrate`'s third argument. It's a copy of everything the file holds beside the kit's own keys, so
+changing it changes nothing. A key stays in the file after it's been carried over, unless `obsoleteKeys` names it.
+Check each value's kind before keeping it, as the file could hold anything.
+
+**A damaged file.** A power cut can leave `config.json` empty or cut short. It's put aside as
+`config.damaged-<when>.json` in the same folder, the log says so, and the app opens with its defaults. A file
+that's sound but can't be read is never put aside.
 
 ## The Log
 

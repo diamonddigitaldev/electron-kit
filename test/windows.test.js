@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const { secureWebPreferences, iconPath, onAScreen, SAVE_BOUNDS_DELAY_MS } = require("../main/windows");
 const { filePathsFromArgv, FILES_BATCH_MS } = require("../main/instance");
-const { loadMain, APP_PATH } = require("./helpers/main");
+const { loadMain, appPage, APP_PATH } = require("./helpers/main");
 
 const PAGE = path.join(APP_PATH, "src", "index.html");
 const MAIN_OPTIONS = { page: PAGE, size: { width: 1100, height: 780 }, min: { width: 880, height: 600 }, title: "Kit Demo" };
@@ -209,6 +209,76 @@ test("a second launch writes no log, so the first's debug.log stays whole, and n
     }
 });
 
+// -- Full screen ------------------------------------------------------------------------------
+
+/** Ask a window channel as a window's own page would. */
+const ask = ({ handlers, electron }, channel, win, ...args) => handlers.get(channel)({
+    sender: Object.assign(win.webContents, { session: electron.session.defaultSession }),
+    senderFrame: { url: appPage() },
+}, ...args);
+
+test("a main window made with fullScreen goes full screen for its page, which hears each change, the menu bar hidden meanwhile", { skip: process.platform === "darwin" }, async () => {
+    const loaded = await started();
+    const win = loaded.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: true });
+    const menuBarSeenTo = () => new Promise(setImmediate);
+    assert.equal(ask(loaded, "window:get-full-screen", win), false);
+    ask(loaded, "window:set-full-screen", win, true);
+    await menuBarSeenTo();
+    assert.equal(ask(loaded, "window:get-full-screen", win), true);
+    assert.equal(win.state.menuBar, false);
+    // Said again, as when the page's own full screen starts inside it: it's one change.
+    win.emit("enter-full-screen");
+    ask(loaded, "window:set-full-screen", win, false);
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, true);
+    // The system's own, which Electron only reports: the kit sees to the menu bar.
+    win.emit("enter-full-screen");
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, false);
+    assert.deepEqual(win.webContents.sent, [true, false, true].map((on) => ({ channel: "window:full-screen", args: [on] })));
+
+    win.emit("leave-full-screen");
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, true);
+    // Asked for by the page, and ended by the system: Electron doesn't bring the menu bar back then.
+    ask(loaded, "window:set-full-screen", win, true);
+    await menuBarSeenTo();
+    win.state.fullScreen = false;
+    win.emit("leave-full-screen");
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, true);
+
+    // An app that hides its menu bar itself keeps it hidden.
+    win.state.menuBar = false;
+    win.emit("focus");
+    for (const name of ["enter-full-screen", "leave-full-screen"]) {
+        win.emit(name);
+        await menuBarSeenTo();
+        assert.equal(win.state.menuBar, false);
+    }
+
+    assert.throws(() => ask(loaded, "window:set-full-screen", win, "yes"), /true or false/);
+    assert.throws(() => loaded.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: "yes" }), /fullScreen must be true or false/);
+});
+
+test("without fullScreen, or from another window, the page is refused, and the kit leaves full screen to Electron", async () => {
+    const loaded = await started();
+    const win = loaded.kit.windows.createMain(MAIN_OPTIONS);
+    assert.throws(() => ask(loaded, "window:set-full-screen", win, true), /can't go full screen/);
+    win.setFullScreen(true);
+    win.state.menuBar = true;
+    await new Promise(setImmediate);
+    assert.equal(win.state.menuBar, true, "left as Electron has it");
+    assert.deepEqual(win.webContents.sent, []);
+    assert.equal(ask(loaded, "window:get-full-screen", win), false);
+
+    const able = await started();
+    able.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: true });
+    const other = new able.electron.BrowserWindow({});
+    assert.throws(() => ask(able, "window:set-full-screen", other, true), /can't go full screen/);
+    assert.equal(able.kit.windows.main().isFullScreen(), false);
+});
+
 // -- Files ---------------------------------------------------------------------------------
 
 test("filePathsFromArgv(): past the executable and the app's own folder, no switches, and only what's on disk", () => {
@@ -292,7 +362,7 @@ test("a launch with one of files.except's switches is the app's to handle: its f
     t.mock.timers.tick(FILES_BATCH_MS);
     assert.deepEqual(win.webContents.sent, [{ channel: "files:opened", args: [[__filename]] }]);
 
-    for (const files of [{ except: "--upload" }, { except: ["upload"] }, { except: ["--upload=1"] }, { skip: [] }, null, "yes"]) {
+    for (const files of [{ firstAtOnce: "yes" }, { except: "--upload" }, { except: ["upload"] }, { except: ["--upload=1"] }, { skip: [] }, null, "yes"]) {
         assert.throws(() => loadMain().main.start({ files }), /kit\.start\(\): files/);
     }
     // { except: [] } is files: true.
@@ -301,6 +371,66 @@ test("a launch with one of files.except's switches is the app's to handle: its f
     other.webContents.finishLoad();
     t.mock.timers.tick(FILES_BATCH_MS);
     assert.deepEqual(other.webContents.sent, [{ channel: "files:opened", args: [[__filename]] }]);
+});
+
+test("files.firstAtOnce: the first arrival goes at once, and what comes in the 500 ms after it is gathered as more of it", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const [a, b, c] = ["windows.test.js", "format.test.js", "store.test.js"].map((name) => path.join(__dirname, name));
+    const { kit, electron } = await started({ files: { firstAtOnce: true } });
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    win.webContents.finishLoad();
+    const second = (...files) => electron.app.emit("second-instance", {}, [process.execPath, ...files]);
+    const sent = () => win.webContents.sent.splice(0).map(({ args }) => args);
+
+    second(a);
+    assert.deepEqual(sent(), [[[a], { more: false }]], "no wait");
+    t.mock.timers.tick(FILES_BATCH_MS - 1);
+    second(b);
+    t.mock.timers.tick(FILES_BATCH_MS - 1);
+    second(c);
+    assert.deepEqual(sent(), []);
+    t.mock.timers.tick(FILES_BATCH_MS);
+    assert.deepEqual(sent(), [[[b, c], { more: true }]]);
+
+    // The gathering is over, so the next is a first again.
+    second(b);
+    assert.deepEqual(sent(), [[[b], { more: false }]]);
+    // The person's own pick isn't more of it: what's gathered goes first, on its own.
+    second(c);
+    kit.files.open([a]);
+    assert.deepEqual(sent(), [[[c], { more: true }], [[a], { more: false }]]);
+    t.mock.timers.tick(FILES_BATCH_MS);
+    second(b);
+    assert.deepEqual(sent(), [[[b], { more: false }]]);
+});
+
+test("files.firstAtOnce: files that arrive before the page has loaded reach it together as it loads, the rest as more", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const [a, b, c] = ["windows.test.js", "format.test.js", "store.test.js"].map((name) => path.join(__dirname, name));
+    const { kit, electron } = await started({ files: { firstAtOnce: true } }, { argv: [process.execPath, APP_PATH, a] });
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    t.mock.timers.tick(100);
+    electron.app.emit("second-instance", {}, [process.execPath, b]);
+    assert.deepEqual(win.webContents.sent, []);
+    win.webContents.finishLoad();
+    electron.app.emit("second-instance", {}, [process.execPath, c]);
+    t.mock.timers.tick(FILES_BATCH_MS);
+    assert.deepEqual(win.webContents.sent.map(({ args }) => args), [[[a, b], { more: false }], [[c], { more: true }]]);
+});
+
+test("files.firstAtOnce: a page that has just taken the last one's place has its first files as a first, not as more", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const [a, b] = ["windows.test.js", "format.test.js"].map((name) => path.join(__dirname, name));
+    const { kit, electron } = await started({ files: { firstAtOnce: true } });
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    win.webContents.finishLoad();
+    electron.app.emit("second-instance", {}, [process.execPath, a]);
+    // Loaded again within the 500 ms, and a file comes with it.
+    win.webContents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+    electron.app.emit("second-instance", {}, [process.execPath, b]);
+    win.webContents.finishLoad();
+    t.mock.timers.tick(FILES_BATCH_MS);
+    assert.deepEqual(win.webContents.sent.map(({ args }) => args), [[[a], { more: false }], [[b], { more: false }]]);
 });
 
 test("the log says how many files were opened, never which", async (t) => {
