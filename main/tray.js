@@ -209,6 +209,9 @@ function createTray({ options, name, main, reopen, log }) {
      */
     function keepWork() {
         if (!closedByQuit || icon || main()) return;
+        closedByQuit = false;
+        // The quit didn't ask it as the window closed. There's no window left for its false to keep open.
+        options.closing?.();
         const now = status();
         if (now.count === 0) return;
         enter(now);
@@ -234,8 +237,10 @@ function createTray({ options, name, main, reopen, log }) {
             if (!quitting()) return;
             const quit = heldBack;
             const held = () => !event.defaultPrevented;
-            queueMicrotask(() => quit.push({ event, held }));
-            askAgain(quit, held);
+            queueMicrotask(() => {
+                quit.push({ event, held });
+                askAgain(quit, held);
+            });
         });
     }
 
@@ -243,17 +248,20 @@ function createTray({ options, name, main, reopen, log }) {
     function mainCreated(win) {
         if (!options) return;
         closedByQuit = false;
-        let letGo = false;
+        /** The close the quit asked for, until the window's own page refuses it. @type {Electron.Event | null} */
+        let byQuit = null;
+        win.webContents.on("will-prevent-unload", (event) => queueMicrotask(() => {
+            if (!event.defaultPrevented) byQuit = null;
+        }));
         win.on("closed", () => {
-            closedByQuit = letGo;
-            // Its page may have taken a while to let it go, and something else stopped the quit meanwhile.
-            if (letGo) setImmediate(() => {
-                if (!quitting()) keepWork();
-            });
+            closedByQuit = byQuit !== null && !byQuit.defaultPrevented;
+            // Its page may have taken a while to let it go, and something else stopped the quit meanwhile. At once: if
+            // it was the last window, the app is about to quit unless its icon shows.
+            if (!quitting()) keepWork();
         });
         win.on("close", (event) => {
-            letGo = quitting(event);
-            if (letGo) return;
+            byQuit = quitting(event) ? event : null;
+            if (byQuit) return;
             if (options.closing?.() === false) {
                 event.preventDefault();
                 return;
@@ -282,7 +290,11 @@ function createTray({ options, name, main, reopen, log }) {
             asked = true;
         });
         app.on("browser-window-created", (_event, win) => windowCreated(win));
-        app.on("will-quit", leave);
+        app.on("will-quit", (event) => {
+            leave();
+            // The app may hold this back too, usually to clean up, so no icon shows. Opening it again still opens a window.
+            heldBack?.push({ event, held: () => event.defaultPrevented });
+        });
     }
 
     const needsTray = (method) => {

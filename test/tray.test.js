@@ -52,6 +52,12 @@ async function app({ window = true, going = GOING, ...tray } = {}) {
     return { ...loaded, kit, win, work, now, beforeQuit };
 }
 
+/** Once the kit has judged a quit: it asks a turn after the app has answered. */
+const settled = async () => {
+    await turn();
+    await turn();
+};
+
 const labels = (tray) => tray.menu.map((item) => item.label ?? item.type);
 const click = (tray, label) => tray.menu.find((item) => item.label === label).click();
 
@@ -345,12 +351,73 @@ test("work goes on in the tray when the quit closed the main window before somet
         const running = await app();
         const { win, kit, trays, notifications, now, calls } = running;
         askOther(running, { stay: true, meanwhile: () => win.closeNow() });
-        await turn();
+        await settled();
         assert.equal(kit.tray.showing, true, "the work would be out of sight");
         assert.equal(trays[0].tooltip, "Demo App: 1 Uploading · 1 Queued");
         assert.equal(notifications.length, 1);
         await now({ count: 0 });
         assert.equal(calls.quit, 1, "and it still quits as the work ends");
+    });
+
+    await t.test("stay, long after the main window has closed", async () => {
+        const running = await app();
+        const { win, kit, electron, beforeQuit } = running;
+        const other = new electron.BrowserWindow({ show: false });
+        beforeQuit();
+        win.closeNow();
+        await settled();
+        assert.equal(kit.tray.showing, false, "the quit may still go ahead");
+        other.webContents.emit("will-prevent-unload", preventable());
+        await settled();
+        assert.equal(kit.tray.showing, true);
+    });
+
+    await t.test("refused, then asked again at once and let through", async () => {
+        const { win, kit, trays, electron, beforeQuit } = await app();
+        const other = new electron.BrowserWindow({ show: false });
+        beforeQuit();
+        win.closeNow();
+        other.webContents.emit("will-prevent-unload", preventable());
+        await Promise.resolve();
+        beforeQuit();
+        other.closeNow();
+        await settled();
+        assert.deepEqual([kit.tray.showing, trays.length], [false, 0]);
+    });
+
+    await t.test("closing() is heard before what's going is asked, and its false keeps nothing", async () => {
+        const running = await app({ closing: () => {
+            running.work.count -= 1;
+            return false;
+        } });
+        askOther(running, { stay: true, meanwhile: () => running.win.closeNow() });
+        await settled();
+        assert.equal(running.kit.tray.showing, true);
+        assert.equal(running.work.count, 1);
+        const question = await app({ going: { ...GOING, count: 1 }, closing: () => {
+            question.work.count = 0;
+        } });
+        askOther(question, { stay: true, meanwhile: () => question.win.closeNow() });
+        await settled();
+        assert.equal(question.kit.tray.showing, false);
+    });
+
+    await t.test("a main window that refused the quit itself, and goes later some other way", async () => {
+        for (const refuse of [
+            (win) => win.webContents.emit("will-prevent-unload", preventable()),
+            (win) => win.emit("close", Object.assign(preventable(), { defaultPrevented: true })),
+        ]) {
+            const { win, kit, beforeQuit } = await app();
+            beforeQuit();
+            win.emit("close", preventable());
+            refuse(win);
+            await settled();
+            // destroy() asks nothing: only "closed" comes.
+            win.removeAllListeners("close");
+            win.closeNow();
+            await settled();
+            assert.equal(kit.tray.showing, false);
+        }
     });
 
     await t.test("another window refuses after the main one has closed", async () => {
@@ -360,7 +427,7 @@ test("work goes on in the tray when the quit closed the main window before somet
         beforeQuit();
         win.closeNow();
         other.closeNow();
-        await turn();
+        await settled();
         assert.equal(kit.tray.showing, true);
         click(trays[0], "Open Demo App");
         assert.equal(created.at(-1).isVisible(), true);
@@ -373,13 +440,12 @@ test("work goes on in the tray when the quit closed the main window before somet
         beforeQuit();
         win.emit("close", preventable());
         other.webContents.emit("will-prevent-unload", preventable());
-        await turn();
+        await settled();
         assert.equal(kit.tray.showing, false, "the main window is still there");
         // Gone, as close() leaves it once its page has answered.
         win.removeAllListeners("close");
         win.closeNow();
-        await turn();
-        assert.equal(kit.tray.showing, true);
+        assert.equal(kit.tray.showing, true, "at once, or the app would quit with its last window");
     });
 
     await t.test("leave", async () => {
@@ -388,8 +454,7 @@ test("work goes on in the tray when the quit closed the main window before somet
         const hidden = [];
         win.hide = () => hidden.push(win);
         askOther(running, { stay: false, meanwhile: () => win.closeNow() }).closeNow();
-        await turn();
-        await turn();
+        await settled();
         assert.equal(win.isDestroyed(), true);
         assert.equal(kit.tray.showing, false);
         assert.deepEqual([hidden.length, trays.length, notifications.length], [0, 0, 0]);
@@ -398,7 +463,7 @@ test("work goes on in the tray when the quit closed the main window before somet
     await t.test("stay, with nothing going", async () => {
         const running = await app({ going: { count: 0 } });
         askOther(running, { stay: true, meanwhile: () => running.win.closeNow() });
-        await turn();
+        await settled();
         assert.equal(running.kit.tray.showing, false);
     });
 
@@ -407,9 +472,22 @@ test("work goes on in the tray when the quit closed the main window before somet
         running.win.closeNow();
         Object.assign(running.work, GOING);
         askOther(running, { stay: true, meanwhile: () => {} });
-        await turn();
+        await settled();
         assert.equal(running.kit.tray.showing, false);
     });
+});
+
+test("an app that holds will-quit back shows no icon, and opening it again opens its window", async () => {
+    const { win, kit, electron, created, beforeQuit } = await app();
+    electron.app.on("will-quit", (event) => event.preventDefault());
+    beforeQuit();
+    win.closeNow();
+    electron.app.emit("will-quit", preventable());
+    await turn();
+    assert.equal(kit.tray.showing, false);
+    electron.app.emit("second-instance", {}, [process.execPath]);
+    assert.equal(created.length, 2);
+    assert.equal(created[1].isVisible(), true);
 });
 
 test("a quit held back and then let through isn't undone by the first", async () => {
