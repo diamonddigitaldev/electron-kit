@@ -59,12 +59,14 @@ function offCentre({ width, height, ink }) {
 }
 
 /**
- * The middle of what an element draws, in CSS pixels from the window's top:
- * the rows that change when it's hidden. For a part with others round it.
+ * The rows an element draws in: those that change when it's hidden, for a part
+ * with others round it. A row counts from `edge` of the biggest change.
  * @param {import("@playwright/test").Page} page
  * @param {import("@playwright/test").Locator} locator
+ * @param {number} [edge]
+ * @returns {Promise<{ count: number, middle: number }>} How many of the screen's own pixels tall, and the middle in CSS pixels from the window's top.
  */
-async function drawnMiddle(page, locator) {
+async function drawnRows(page, locator, edge = 0.1) {
     const box = await locator.boundingBox();
     // Kept inside the window: a screenshot leaves out what isn't.
     const [right, bottom] = await page.evaluate(() => [innerWidth, innerHeight]);
@@ -76,7 +78,7 @@ async function drawnMiddle(page, locator) {
     await locator.evaluate((element) => element.style.setProperty("visibility", "hidden", "important"));
     const hidden = await shot();
     await locator.evaluate((element) => element.style.removeProperty("visibility"));
-    const rows = await page.evaluate(async (shots) => {
+    const rows = await page.evaluate(async ({ shots, edge }) => {
         const [a, b] = await Promise.all(shots.map(async (png) => {
             const image = new Image();
             image.src = `data:image/png;base64,${png}`;
@@ -88,17 +90,22 @@ async function drawnMiddle(page, locator) {
             context.drawImage(image, 0, 0);
             return context.getImageData(0, 0, canvas.width, canvas.height);
         }));
-        // Each row's biggest change; an edge counts from half the biggest of all.
+        // Each row's biggest change.
         const change = Array.from({ length: a.height }, (_, y) => {
             let most = 0;
             for (let i = y * a.width * 4; i < (y + 1) * a.width * 4; i++) most = Math.max(most, Math.abs(a.data[i] - b.data[i]));
             return most;
         });
-        const half = Math.max(...change) / 2;
-        return half > 0 ? { top: change.findIndex((c) => c > half), bottom: change.findLastIndex((c) => c > half) + 1, height: a.height } : null;
-    }, [shown, hidden]);
+        const least = Math.max(...change) * edge;
+        return least > 0 ? { top: change.findIndex((c) => c > least), bottom: change.findLastIndex((c) => c > least) + 1, height: a.height } : null;
+    }, { shots: [shown, hidden], edge });
     if (!rows) throw new Error("Nothing was drawn there.");
-    return clip.y + ((rows.top + rows.bottom) / 2) * (clip.height / rows.height);
+    return { count: rows.bottom - rows.top, middle: clip.y + ((rows.top + rows.bottom) / 2) * (clip.height / rows.height) };
 }
 
-module.exports = { inkBox, offCentre, drawnMiddle };
+/** The middle of what an element draws, in CSS pixels from the window's top. An edge counts from half its biggest change. */
+async function drawnMiddle(page, locator) {
+    return (await drawnRows(page, locator, 0.5)).middle;
+}
+
+module.exports = { inkBox, offCentre, drawnRows, drawnMiddle };
