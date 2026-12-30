@@ -658,11 +658,13 @@
             left = true;
             // The page stays out of reach until the dialog has closed.
             holdToasts(host);
-            if (!over || !home.isConnected) return;
-            const before = next?.parentNode === home ? next : null;
-            if (host.isConnected) home.moveBefore(host, before);
+            if (!over || !dialog.contains(host)) return;
+            // Where it was may have left the page meanwhile.
+            const to = home.isConnected ? home : document.body;
+            const before = next?.parentNode === to ? next : null;
+            if (host.isConnected) to.moveBefore(host, before);
             // Out of the page with the dialog, where moveBefore() can't bring it back from.
-            else if (dialog.contains(host)) home.insertBefore(host, before);
+            else to.insertBefore(host, before);
         };
         return {
             leave,
@@ -889,8 +891,8 @@
      * the answer. A modal <dialog> gives the focus back to what had it once it
      * closes, by itself. focus() gives what the focus may start on, the first
      * that takes it. Toasts show over the dialog while it's open. If the app
-     * takes its element out of the page, that answers cancel too, unless it was
-     * answered already.
+     * takes its element out of the page, even to put it back, that answers cancel
+     * too, unless it was answered already.
      * @param {HTMLDialogElement} dialog
      * @param {{ closeButton: HTMLElement, cancel: any, backdrop: boolean, focus: () => HTMLElement[], onClosed: (value: any) => void }} how
      * @returns {(value: any) => void} answer
@@ -961,13 +963,17 @@
         closeButton.addEventListener("click", onCloseButton);
 
         const removals = new MutationObserver(() => closeIfRemoved?.());
+        const hadFocus = document.activeElement;
         dialog.showModal();
         toasts = toastsOver(dialog);
         closeIfRemoved = () => {
-            if (dialog.isConnected || !dialog.open) return;
+            // Put back, it's open but no longer modal.
+            if (!dialog.open || dialog.matches(":modal")) return;
             toasts.leave();
-            // Its close event comes as it does for any other, and onClose does the rest.
+            // Its close event comes as it does for any other, and onClose does the rest, bar the focus: Chromium
+            // gives it back only from a modal dialog.
             dialog.close();
+            if (document.activeElement === document.body && hadFocus?.isConnected) hadFocus.focus({ preventScroll: true });
         };
         removals.observe(document, { childList: true, subtree: true });
         // One that's hidden, disabled or can't take the focus is passed over.

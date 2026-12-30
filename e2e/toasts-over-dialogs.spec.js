@@ -224,6 +224,14 @@ test("an open form or prompt the app takes out of the page counts as cancelled: 
         return [document.querySelectorAll("#toast-host").length, document.body.firstElementChild.id];
     }, message);
     const bodies = main.locator(".toast-body");
+    const controls = main.getByRole("button", { name: "Controls" });
+
+    await controls.focus();
+    await openForm(main);
+    await expect.poll(() => hostIn(main)).toBe("A Form");
+    await main.evaluate(() => window.form.element.remove());
+    await main.evaluate(() => window.form.closed);
+    await expect(controls).toBeFocused();
 
     await openForm(main);
     await ask(main);
@@ -249,15 +257,45 @@ test("an open form or prompt the app takes out of the page counts as cancelled: 
     // Taken out as it fades, it keeps the answer it was given.
     await openForm(main);
     await expect.poll(() => hostIn(main)).toBe("A Form");
-    expect(await main.evaluate(() => {
+    // At once, not a second later when a fade that never ends is given up on.
+    expect(await main.evaluate(async () => {
+        const start = performance.now();
         window.form.close(true);
         window.form.element.remove();
-        return window.form.closed;
-    })).toBe(true);
+        return [await window.form.closed, performance.now() - start < 500];
+    })).toEqual([true, true]);
     await expect(main.locator("dialog[open]")).toHaveCount(0);
     await expect(bodies).toHaveCount(3);
+
+    // Taken out and put back, it's no longer over the page, so that's a cancel too.
+    await openForm(main);
+    await expect.poll(() => hostIn(main)).toBe("A Form");
+    expect(await main.evaluate(() => {
+        const { element, closed } = window.form;
+        element.remove();
+        document.body.append(element);
+        return closed;
+    })).toBe(false);
+    expect(await hostIn(main)).toBe("page");
+    await expect(main.locator("dialog[open]")).toHaveCount(0);
     await main.locator(".toast-close").first().click();
     await expect(bodies).toHaveCount(2);
+});
+
+test("the toasts still show if what held them leaves the page while a prompt is open", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(() => {
+        window.holder = document.createElement("div");
+        window.holder.append(Object.assign(document.createElement("div"), { id: "toast-host", className: "toast-host" }));
+        document.body.append(window.holder);
+    });
+    await ask(main);
+    await expect.poll(() => hostIn(main)).toBe("Remove Will?");
+    await main.evaluate(() => window.holder.remove());
+    await main.keyboard.press("Escape");
+    await expect.poll(() => main.evaluate(() => window.answer)).toBe(false);
+    await toast(main, "Still seen.");
+    await expect(main.getByText("Still seen.")).toBeVisible();
 });
 
 test("a drag from a toast to the backdrop doesn't answer a prompt; a click there does", async ({ demo }) => {

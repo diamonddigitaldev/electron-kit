@@ -97,7 +97,8 @@ own work, as it does without a tray. If it holds `before-quit` back to clean up 
 
 If another window or its page stops the quit after the main window has closed, the work goes on in the tray, and
 Open makes the window again. `closing()` is heard first. Work done in the window's page ended with it, so
-`status()` mustn't count it any more.
+`status()` mustn't count it any more. A window that holds its close back only to save first has stopped the quit
+too, so call `app.quit()` again once it has saved.
 
 The rest is for apps that need it:
 
