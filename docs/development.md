@@ -43,15 +43,16 @@ lists every file the package would hold.
 A version is staged with one of them: `latest` for a finished release, `beta` for a beta, and `alpha` for any
 other pre-release. The run stops if that tag is already on a newer version, such as for a fix to an old line.
 Once it's approved, move the others with the commands in the run's summary. Then check them all, which prints
-the command for any that's wrong:
+the command for any that's wrong. It also fails if a release never reached npm and nothing newer has replaced
+it, or if npm has any other tag. If GitHub answers 403, set `GH_TOKEN`:
 
 ```bash
 node .github/scripts/npm-tags.mjs check
 ```
 
 > [!WARNING]
-> Reject an older staged version before approving a newer one. Approving the older one later would move its tag
-> back.
+> Approve or reject an older staged version before approving a newer one. Approving the older one later would
+> move its tag back.
 
 The first version, `0.1.0-beta.1`, was published by hand: npm only lets a trusted publisher be set up for a
 package that's already on npm.
