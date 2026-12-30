@@ -209,7 +209,8 @@ test("every button on a card is set to one size outright, and a paused bar is fa
     assert.deepEqual(rule(".kit-card .btn"), { padding: "0.1rem 0.45rem", "border-width": "1px", "font-size": "0.72rem", "line-height": "1.5", "min-height": "var(--kit-card-button-height)" });
     // Heights that are whole pixels at 125% and 150% scaling too, or a button's size goes by where it falls.
     assert.equal(rule(".kit-card")["--kit-card-button-height"], "round(up, 1.5rem, 4px)");
-    assert.equal(rule(".kit-card .kit-icon-button")["--kit-icon-button-size"], "var(--kit-card-button-height)");
+    const icon = rule(":where(.kit-card) .btn.kit-icon-button, :where(.kit-settings-card-footer) .btn.kit-icon-button:not(:where(.input-group > *))");
+    assert.deepEqual([icon.width, icon["min-height"]], ["var(--kit-card-button-height)", "var(--kit-card-button-height)"]);
     assert.equal(rule(".kit-card-route .form-select")["min-height"], "round(up, 1.625rem, 4px)");
     assert.equal(rule(".kit-card-route .form-control-sm")["min-height"], "round(up, 1.95rem, 4px)");
     assert.equal(rule(".kit-bulk-bar .kit-bulk-target, .kit-bulk-actions .btn")["min-height"], "round(up, 1.95rem, 4px)");

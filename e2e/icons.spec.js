@@ -7,7 +7,7 @@
 // has its middle where the font says, whatever the icon and the words are.
 
 const { test, expect } = require("./helpers/demo");
-const { drawnMiddle } = require("./helpers/pixels");
+const { drawnMiddle, drawnRows } = require("./helpers/pixels");
 
 /** The most an icon may be from level, in CSS pixels. */
 const LEVEL = 0.5;
@@ -125,9 +125,10 @@ test("a busy button's spinner is level with its label, and kit-beside-icon level
     expect(await uneven(main, [["the app's own", main.locator("#own .material-icons-round"), main.locator("#own .kit-beside-icon")]])).toHaveLength(1);
 });
 
-test("an icon-only button is square, as tall as the buttons beside it, with its icon in the middle", async ({ demo }) => {
-    const main = await demo.mainWindow();
-    await main.evaluate(() => {
+/** Rows on the Overview, each a text button and an icon-only one: every size, in a card, under settings and in input groups. */
+const BUTTON_ROWS = ["small", "usual", "large", "card", "settings", "group", "small-group", "large-group"];
+function buildButtonRows(main) {
+    return main.evaluate(() => {
         const make = (tag, className, ...children) => {
             const element = Object.assign(document.createElement(tag), { className });
             element.append(...children);
@@ -140,6 +141,7 @@ test("an icon-only button is square, as tall as the buttons beside it, with its 
         const rows = {
             small: make("div", "d-flex align-items-center", ...pair("btn-sm")),
             usual: make("div", "d-flex align-items-center", ...pair("")),
+            large: make("div", "d-flex align-items-center", ...pair("btn-lg")),
             card: make("div", "kit-card d-flex flex-row align-items-center", ...pair("btn-sm")),
             settings: make("div", "kit-settings-card-footer", ...pair("btn-sm")),
             group: make("div", "input-group", make("input", "form-control"), ...pair("")),
@@ -149,7 +151,14 @@ test("an icon-only button is square, as tall as the buttons beside it, with its 
         for (const [id, row] of Object.entries(rows)) row.id = `row-${id}`;
         document.getElementById("overview-view").prepend(...Object.values(rows));
     });
-    for (const row of ["small", "usual", "card", "settings", "group", "small-group", "large-group"]) {
+}
+
+test("an icon-only button is square, as tall as the buttons beside it, with its icon in the middle", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildButtonRows(main);
+    for (const row of BUTTON_ROWS) {
+        // The window can be shorter than the rows.
+        await main.locator(`#row-${row}`).scrollIntoViewIfNeeded();
         const button = main.locator(`#row-${row} .kit-icon-button`);
         const box = await button.boundingBox();
         // The button beside it on its own: a group stretches its buttons to the tallest, so together they'd always match.
@@ -213,3 +222,53 @@ test("a toast's list ends where the toast's padding starts, as it did before its
     });
     expect(Math.abs(gap)).toBeLessThan(0.5);
 });
+
+// Chromium draws a border, and a glyph, on whole screen pixels, so what's level at 100% can be a pixel out at another scaling.
+for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
+    test.describe(`at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("an icon-only button is drawn exactly as tall as the text button beside it, wherever the row falls", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await buildButtonRows(main);
+            const apart = [];
+            for (const row of BUTTON_ROWS) {
+                for (const offset of [0, 0.3, 0.5, 0.8]) {
+                    await main.locator(`#row-${row}`).evaluate((element, offset) => { element.style.marginTop = `${offset}px`; element.scrollIntoView({ block: "center" }); }, offset);
+                    const [words, icon] = [await drawnRows(main, main.locator(`#row-${row} .words`)), await drawnRows(main, main.locator(`#row-${row} .kit-icon-button`))];
+                    if (words.count !== icon.count || words.middle !== icon.middle) apart.push(`${row} at ${offset}px: ${words.count} and ${icon.count} screen pixels`);
+                }
+            }
+            expect(apart).toEqual([]);
+        });
+
+        test("a toast's icon, text and close button are level, in every toast of a stack: one line, wrapped, and with its list open", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await main.evaluate(() => {
+                // Words of capitals only, so the middle of what's drawn is the middle of the lines.
+                for (const [words, list] of [[1], [3], [1, true], [1], [5], [1]]) {
+                    const { element } = window.kit.ui.toast(Array(words).fill("HHHHHHHH").join(" "), { timeout: 0, ...(list && { action: { label: "HH", items: () => ["a.txt", "b.txt"] } }) });
+                    element.style.width = "320px";
+                    for (const glyph of element.querySelectorAll(".material-icons-round")) glyph.textContent = "circle";
+                    const action = element.querySelector(".toast-action");
+                    action?.click();
+                    if (action) action.textContent = "HH";
+                    action?.style.setProperty("text-decoration", "none");
+                }
+            });
+            // Segoe UI's capitals land where these sizes were chosen for. Another system's font can be rounded a little further.
+            const most = process.platform === "win32" ? 0.25 : LEVEL;
+            const uneven = [];
+            for (const [i, note] of (await main.locator(".toast-note").all()).entries()) {
+                const text = (await drawnRows(main, note.locator(".toast-body"))).exact;
+                for (const part of [".toast-icon", ".toast-close .material-icons-round"]) {
+                    const offset = (await drawnRows(main, note.locator(part))).exact - text;
+                    if (Math.abs(offset) > most) uneven.push(`toast ${i + 1}, ${part}: ${offset.toFixed(2)}`);
+                }
+            }
+            expect(uneven).toEqual([]);
+            expect((await main.locator(".toast-note").first().boundingBox()).height).toBeCloseTo(44, 1);
+        });
+    });
+}
