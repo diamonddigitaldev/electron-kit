@@ -24,6 +24,9 @@ function memoryStore(data = {}) {
         open: () => {
             opened++;
             return {
+                get store() {
+                    return structuredClone(data);
+                },
                 get: (key) => structuredClone(data[key]),
                 set: (key, value) => {
                     data[key] = structuredClone(value);
@@ -478,6 +481,45 @@ test("migrate() is told the version the file was at; a new file is at 0, and one
     assert.deepEqual(seen, [0, 1]);
     assert.deepEqual(fresh.data, { [VERSION_KEY]: 3 }, "a new file gets the version, and no settings written for nothing");
     assert.equal(newer.data[VERSION_KEY], 5);
+});
+
+test("migrate() is handed what the file holds outside the settings, as a copy, and what it takes from there is kept", () => {
+    // A store from before the app was on the kit: flat keys, and the window's bounds, which the kit reads itself.
+    const store = memoryStore({ volume: 0.4, loop: true, "eq.bass": { gain: 3 }, windowBounds: { width: 900, height: 600 } });
+    const seen = [];
+    const logged = [];
+    const options = {
+        defaults: { volume: 1, loop: false, eq: {} },
+        version: 1,
+        migrate: (settings, from, old) => {
+            seen.push([settings, from, structuredClone(old)]);
+            Object.assign(settings, { volume: old.volume, loop: old.loop, eq: old["eq.bass"] });
+            old.volume = 9;
+            old["eq.bass"].gain = 9;
+            return settings;
+        },
+        obsoleteKeys: ["volume"],
+        log: { info: (line) => logged.push(line) },
+        open: store.open,
+    };
+    const { volume, loop, eq } = createSettings(options).get();
+    assert.deepEqual({ volume, loop, eq: { ...eq } }, { volume: 0.4, loop: true, eq: { gain: 9 } });
+    assert.deepEqual(seen, [[{ volume: 0.4, loop: true, eq: { gain: 9 } }, 0, { volume: 0.4, loop: true, "eq.bass": { gain: 3 } }]]);
+    // A key the app didn't call obsolete stays as it was.
+    assert.deepEqual(store.data["eq.bass"], { gain: 3 });
+    assert.equal(store.data.loop, true);
+    assert.equal(Object.hasOwn(store.data, "volume"), false);
+    assert.deepEqual(logged, ["Settings version 1: removing the store's obsolete key volume."]);
+    // Once per version: at the next launch it isn't asked again.
+    createSettings(options).get();
+    assert.equal(seen.length, 1);
+});
+
+test("a new file has nothing outside the settings for migrate()", () => {
+    const store = memoryStore();
+    let old = null;
+    createSettings({ version: 1, migrate: (settings, _from, outside) => { old = outside; return settings; }, open: store.open }).get();
+    assert.deepEqual(old, {});
 });
 
 test("a migration that throws isn't marked done: it's tried again at the next use", () => {

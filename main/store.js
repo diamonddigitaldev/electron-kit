@@ -25,8 +25,11 @@
 //
 // Migration: an app whose settings change shape between versions gives them a
 // version (settings: { version, migrate, obsoleteKeys }). When the file was
-// last written by an older version, or by none, migrate(settings, from) is
-// handed what's stored and returns what's kept; every setting it drops is
+// last written by an older version, or by none, migrate(settings, from, old) is
+// handed what's stored and returns what's kept. old is what the file holds
+// outside the settings, where an app kept them before it was on the kit: what
+// migrate copies from it is kept, and the keys themselves stay in the file
+// until they're obsolete. Every setting it drops is
 // logged by name, and so is each obsolete key the file still holds outside
 // the settings (a store of presets from v1), which is deleted. Then the
 // version is stored beside them, as settingsSchema, so it runs once per
@@ -72,6 +75,9 @@ const VERSION_KEY = "settingsSchema";
 
 /** The key the main window's bounds are stored under, beside the settings (File Converter's own). */
 const BOUNDS_KEY = "windowBounds";
+
+/** The store's keys that are the kit's own. */
+const KIT_KEYS = Object.freeze([STORE_KEY, VERSION_KEY, BOUNDS_KEY]);
 
 /** Whether a value is a window's bounds: a width and height, and a position or none. */
 const isBounds = (value) => isPlainObject(value)
@@ -181,16 +187,16 @@ function checkMigration({ version, migrate, obsoleteKeys = [] }) {
     }
     if (!Number.isInteger(version) || version < 1) throw new Error("kit.start(): settings.version must be a whole number, from 1.");
     if (migrate !== undefined && typeof migrate !== "function") throw new Error("kit.start(): settings.migrate must be a function.");
-    const kept = [STORE_KEY, VERSION_KEY, BOUNDS_KEY];
-    if (!Array.isArray(obsoleteKeys) || !obsoleteKeys.every((key) => typeof key === "string" && key !== "" && !kept.includes(key))) {
-        throw new Error(`kit.start(): settings.obsoleteKeys must be a list of the store's other keys (not ${kept.map((k) => `"${k}"`).join(", ")}).`);
+    if (!Array.isArray(obsoleteKeys) || !obsoleteKeys.every((key) => typeof key === "string" && key !== "" && !KIT_KEYS.includes(key))) {
+        throw new Error(`kit.start(): settings.obsoleteKeys must be a list of the store's other keys (not ${KIT_KEYS.map((k) => `"${k}"`).join(", ")}).`);
     }
 }
 
 /**
  * Bring the store up to the settings' version, once (the top of this file).
- * @param {{ get(key: string): unknown, set(key: string, value: unknown): void, delete(key: string): void }} store
- * @param {{ version?: number, migrate?: (settings: object, from: number) => object, obsoleteKeys?: string[], log?: { info(...args: unknown[]): void } }} options
+ * @param {{ readonly store: object, get(key: string): unknown, set(key: string, value: unknown): void, delete(key: string): void }} store
+ *   store.store is everything the file holds.
+ * @param {{ version?: number, migrate?: (settings: object, from: number, old: object) => object, obsoleteKeys?: string[], log?: { info(...args: unknown[]): void } }} options
  */
 function migrateStore(store, { version, migrate, obsoleteKeys = [], log }) {
     if (version === undefined) return;
@@ -201,7 +207,8 @@ function migrateStore(store, { version, migrate, obsoleteKeys = [], log }) {
     if (migrate) {
         const before = store.get(STORE_KEY);
         const settings = isPlainObject(before) ? before : {};
-        const after = migrate(structuredClone(settings), was);
+        const old = Object.fromEntries(Object.entries(store.store).filter(([key]) => !KIT_KEYS.includes(key)));
+        const after = migrate(structuredClone(settings), was, structuredClone(old));
         if (!isPlainObject(after)) throw new Error("settings.migrate() must return the settings to keep, as an object.");
         const removed = Object.keys(settings).filter((key) => !Object.hasOwn(after, key));
         if (removed.length > 0) log?.info(`Settings version ${version}: removing ${removed.join(", ")}.`);
@@ -223,11 +230,11 @@ function migrateStore(store, { version, migrate, obsoleteKeys = [], log }) {
  *   mainOnly?: string[],
  *   checks?: Record<string, (value: unknown) => boolean>,
  *   version?: number,
- *   migrate?: (settings: object, from: number) => object,
+ *   migrate?: (settings: object, from: number, old: object) => object,
  *   obsoleteKeys?: string[],
  *   log?: { info(...args: unknown[]): void },
  *   memoryLog?: boolean,
- *   open?: () => { get(key: string): unknown, set(key: string, value: unknown): void, delete(key: string): void },
+ *   open?: () => { readonly store: object, get(key: string): unknown, set(key: string, value: unknown): void, delete(key: string): void },
  * }} [options]
  *   defaults: the app's own settings and their defaults. mainOnly: those
  *   the page may not change. checks: a function per setting, true for a

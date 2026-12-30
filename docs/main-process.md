@@ -220,11 +220,12 @@ a promise that rejects, is logged as an error: the change stays stored, and the 
 settings: {
     defaults: SETTINGS_DEFAULTS,
     version: 2,                                      // a whole number, from 1
-    migrate: (settings, from) => {                   // what's stored; return what's kept
+    migrate: (settings, from, old) => {              // what's stored; return what's kept
         for (const key of ["outputRouting", "outputDir"]) delete settings[key];
+        if (from === 0 && typeof old.volume === "number") settings.volume = old.volume;
         return settings;
     },
-    obsoleteKeys: ["presets", "pipelines"],          // the store's other keys, deleted
+    obsoleteKeys: ["presets", "volume"],             // the store's other keys, deleted
 },
 ```
 
@@ -234,6 +235,11 @@ and logged too. Then the version is stored beside the settings as `settingsSchem
 version: an unconditional prune would eat a value a later version wrote, on its next launch. It runs as the
 store is first opened, so nothing reads a setting it's about to remove. A migration that throws isn't marked
 done, and a file written by a newer version is left as it is.
+
+**Settings from before the kit.** An app that kept its settings as keys of their own in `config.json` finds them
+in `old`, `migrate`'s third argument. It's a copy of everything the file holds beside the kit's own keys, so
+changing it changes nothing. A key stays in the file after it's been carried over, unless `obsoleteKeys` names it.
+Check each value's kind before keeping it, as the file could hold anything.
 
 ## The Log
 

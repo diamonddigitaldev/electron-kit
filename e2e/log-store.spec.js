@@ -51,6 +51,26 @@ test("a profile from before the settings' version is migrated once, before the p
     expect(log).toContain("[INFO] Settings version 1: removing the store's obsolete key recentFiles.");
 });
 
+test("a setting the demo kept outside the settings, from before the kit, is carried over once", async ({ demo }) => {
+    await demo.mainWindow();
+    const config = path.join(demo.profile, "config.json");
+    // No "settings" at all: the demo's switch was a key of its own, beside one it still keeps.
+    fs.writeFileSync(config, JSON.stringify({ accentSample: false, notes: "kept" }));
+    await demo.relaunch();
+    let main = await demo.mainWindow();
+    await expect(main.locator("#accent-sample")).toBeHidden();
+    const after = JSON.parse(fs.readFileSync(config, "utf8"));
+    expect(after.settings.showAccentSample).toBe(false);
+    expect(after).not.toHaveProperty("accentSample");
+    expect(after.notes).toBe("kept");
+
+    // Changed since, it's the person's own choice at the next launch.
+    await main.evaluate(() => window.kitAPI.setSettings({ showAccentSample: true }));
+    await demo.relaunch();
+    main = await demo.mainWindow();
+    await expect(main.locator("#accent-sample")).toBeVisible();
+});
+
 test("the page is refused a change to the export folder, which main alone changes; main's is taken, checked, and heard", async ({ demo }) => {
     const main = await demo.mainWindow();
     const config = path.join(demo.profile, "config.json");

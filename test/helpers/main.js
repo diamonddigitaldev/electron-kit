@@ -133,6 +133,9 @@ function fakeElectronStore(data) {
         delete(key) {
             delete data[key];
         }
+        get store() {
+            return structuredClone(data);
+        }
     }
     return { module: { default: Store }, counts };
 }

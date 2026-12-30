@@ -74,7 +74,7 @@ function registerPreload(ses) {
 /**
  * Start the kit. Call it once, at the top of main.js, before any window.
  * @param {{
- *   settings?: { defaults?: Record<string, unknown>, mainOnly?: string[], checks?: Record<string, (value: unknown) => boolean>, version?: number, migrate?: (settings: object, from: number) => object, obsoleteKeys?: string[] },
+ *   settings?: { defaults?: Record<string, unknown>, mainOnly?: string[], checks?: Record<string, (value: unknown) => boolean>, version?: number, migrate?: (settings: object, from: number, old: object) => object, obsoleteKeys?: string[] },
  *   log?: "file" | "memory" | { mode: "file" | "memory", lines?: number },
  *   appId?: string,
  *   singleInstance?: boolean,

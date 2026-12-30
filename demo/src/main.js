@@ -46,11 +46,13 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
         mainOnly: MAIN_ONLY_SETTINGS,
         checks: { exportFolder: (folder) => folder === null || (typeof folder === "string" && path.isAbsolute(folder)) },
         version: 1,
-        migrate: (settings) => {
+        // Before the kit, the demo kept its accent switch beside the settings, as a key of its own.
+        migrate: (settings, _from, old) => {
             delete settings.showGrid;
+            if (typeof old.accentSample === "boolean") settings.showAccentSample = old.accentSample;
             return settings;
         },
-        obsoleteKeys: ["recentFiles"],
+        obsoleteKeys: ["recentFiles", "accentSample"],
     },
     // debug.log in userData, redacted; or, for the memory log's tests, in
     // memory, on disk only while keepLogOnDisk is on.
