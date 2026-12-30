@@ -76,7 +76,9 @@ test.describe("the first file at once", () => {
             // The launches are the system's to time, so they're said here as the app hears them.
             await main.waitForTimeout(700);
             await demo.app.evaluate(({ app }, files) => {
-                for (const file of files) app.emit("second-instance", {}, [process.execPath, app.getAppPath(), file], "");
+                // From source, the app's own folder comes first; packaged, there's only the file.
+                const own = app.isPackaged ? [process.execPath] : [process.execPath, app.getAppPath()];
+                for (const file of files) app.emit("second-instance", {}, [...own, file], "");
             }, [two, three]);
             await main.waitForTimeout(700);
             expect(await opened()).toEqual([[[two], { more: false }], [[three], { more: true }]]);
