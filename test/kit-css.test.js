@@ -206,7 +206,13 @@ test("a card's running dot pulses, fading a little at the middle, timed by the a
 });
 
 test("every button on a card is set to one size outright, and a paused bar is faded and still", () => {
-    assert.deepEqual(rule(".kit-card .btn"), { padding: "0.1rem 0.45rem", "border-width": "1px", "font-size": "0.72rem", "line-height": "1.5", "min-height": "0" });
+    assert.deepEqual(rule(".kit-card .btn"), { padding: "0.1rem 0.45rem", "border-width": "1px", "font-size": "0.72rem", "line-height": "1.5", "min-height": "var(--kit-card-button-height)" });
+    // Heights that are whole pixels at 125% and 150% scaling too, or a button's size goes by where it falls.
+    assert.equal(rule(".kit-card")["--kit-card-button-height"], "round(up, 1.5rem, 4px)");
+    assert.equal(rule(".kit-card .kit-icon-button")["--kit-icon-button-size"], "var(--kit-card-button-height)");
+    assert.equal(rule(".kit-card-route .form-select")["min-height"], "round(up, 1.625rem, 4px)");
+    assert.equal(rule(".kit-card-route .form-control-sm")["min-height"], "round(up, 1.95rem, 4px)");
+    assert.equal(rule(".kit-bulk-bar .kit-bulk-target, .kit-bulk-actions .btn")["min-height"], "round(up, 1.95rem, 4px)");
     assert.deepEqual(rule(".kit-progress-paused"), { opacity: "0.45" });
     assert.deepEqual(rule(".kit-progress-paused.kit-progress-unknown .progress-bar"), { width: "100%", opacity: "var(--opacity-disabled)", animation: "none" });
 });

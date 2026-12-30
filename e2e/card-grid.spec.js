@@ -12,6 +12,7 @@ const path = require("path");
 const { default: AxeBuilder } = require("@axe-core/playwright");
 const { over, contrastRatio } = require("../testing/contrast");
 const { test, expect, transitionsDone } = require("./helpers/demo");
+const { drawnRows } = require("./helpers/pixels");
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const APP_ACCENTS = ["file-converter", "media-player", "dropgate"];
@@ -430,6 +431,67 @@ test("the actions sit at the bar's right on one line, and at its left when they 
     expect(narrow.left, "the actions, at the left").toBe(narrow.first);
 });
 
+// -- The cards' layout -----------------------------------------------------------------
+
+test("a card's buttons are on its bottom edge, however tall its row; in one column, or out of a grid, they're right under its last line", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildGrid(main);
+    await main.evaluate(() => {
+        const [tall, bare, locked, selected, wrapped, none] = window.cards;
+        const button = (label, variant) => ({ label, variant, onClick: () => {} });
+        const cancel = button("Cancel", "outline-danger");
+        const row = document.createElement("div");
+        row.textContent = "Writes about 2,010 images";
+        row.style.height = "60px";
+        const status = { text: "Ready", tone: "ready" };
+        tall.update({ meta: "12 KB", settings: { text: "Every 2nd Frame" }, status, percent: 40, rows: [row], actions: [cancel] });
+        bare.update({ actions: [button("Upload", "primary")] });
+        locked.update({ meta: "12 KB", status, locked: true, actions: [cancel] });
+        selected.update({ meta: "12 KB", status, percent: 40, actions: [cancel] });
+        wrapped.update({ meta: "12 KB", status, actions: ["Show in Folder", "Copy the Link", "Convert Again", "Rename the File", "Delete"].map((label) => button(label)) });
+        none.update({ meta: "12 KB", status });
+        window.grid.select(selected);
+        const alone = window.kit.ui.card({ icon: "description", name: "alone.txt" });
+        alone.update({ meta: "12 KB", status, actions: [cancel] });
+        document.getElementById("made-area").append(alone.element);
+    });
+
+    /** Each card's top and height, the space under its buttons beyond its padding and border, and the space over them beyond the card's gap. */
+    const at = (width) => main.evaluate((px) => {
+        document.getElementById("made-area").style.width = `${px}px`;
+        return Object.fromEntries([...document.querySelectorAll("#made-area .kit-card")].map((card) => {
+            const style = getComputedStyle(card);
+            const box = card.getBoundingClientRect();
+            const actions = card.querySelector(".kit-card-actions");
+            const shown = [...card.children].filter((part) => !part.hidden);
+            const own = { top: Math.round(box.top), height: Math.round(box.height) };
+            if (actions.hidden) return [card.getAttribute("aria-label"), own];
+            const last = [...actions.children].at(-1).getBoundingClientRect();
+            const lines = new Set([...actions.children].map((b) => Math.round(b.getBoundingClientRect().top))).size;
+            const under = box.bottom - last.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+            const over = actions.getBoundingClientRect().top - shown.at(-2).getBoundingClientRect().bottom - parseFloat(style.rowGap);
+            return [card.getAttribute("aria-label"), { ...own, lines, under: Math.round(under * 10) / 10 || 0, over: Math.round(over * 10) / 10 || 0 }];
+        }));
+    }, width);
+
+    // Three columns: the first row as tall as one.txt, the second as five.txt, whose buttons are on two lines or more.
+    const wide = await at(3 * 272 + 2 * 12);
+    for (const row of [NAMES.slice(0, 3), NAMES.slice(3)]) {
+        expect(new Set(row.map((name) => wide[name].top)).size, `${row} are a row`).toBe(1);
+        expect(new Set(row.map((name) => wide[name].height)).size, `${row} are as tall as each other`).toBe(1);
+    }
+    for (const name of NAMES.slice(0, 5)) expect(wide[name].under, `under ${name}'s buttons`).toBe(0);
+    for (const name of ["two.txt", "three.txt", "four.txt"]) expect(wide[name].over, `${name}'s spare room is over its buttons`).toBeGreaterThan(10);
+    expect(wide["one.txt"].over, "the tallest has no spare room").toBe(0);
+    expect(wide["five.txt"].lines).toBeGreaterThan(1);
+
+    // One column, and the card that's in no grid: only the card's own gap over the buttons.
+    const narrow = await at(300);
+    expect(new Set(NAMES.map((name) => narrow[name].top)).size, "one column").toBe(NAMES.length);
+    for (const name of [...NAMES.slice(0, 5), "alone.txt"]) expect(narrow[name], name).toMatchObject({ under: 0, over: 0 });
+    expect(wide["alone.txt"]).toMatchObject({ under: 0, over: 0 });
+});
+
 // -- The demo's Queue, as an app uses them ---------------------------------------------
 
 test("the Queue: Delete removes what's selected and can go, the queued upload included; the target sends the uploads waiting", async ({ demo }) => {
@@ -627,3 +689,22 @@ test("in the narrowest window, the Queue's cards fit beside the scrollbar, with 
     await expect.poll(() => section.evaluate((el) => el.scrollHeight > el.clientHeight && el.clientWidth < 272)).toBe(true);
     expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
+
+for (const scale of [1, 1.25, 1.5]) {
+    test.describe(`the bar at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("its buttons and its select are drawn at one height wherever they fall", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await buildGrid(main);
+            await main.evaluate(() => window.grid.select(window.cards.slice(0, 2)));
+            const parts = main.locator("#made-area .kit-bulk-actions .btn, #made-area .kit-bulk-target");
+            await expect(parts).toHaveCount(4);
+            for (const offset of [0, 0.3, 0.5, 0.8]) {
+                await main.evaluate((offset) => { document.querySelector("#made-area .kit-bulk-bar").style.marginTop = `${offset}px`; }, offset);
+                for (const part of await parts.all()) expect((await drawnRows(main, part)).count, `at ${offset}px`).toBe(32 * scale);
+            }
+        });
+    });
+}

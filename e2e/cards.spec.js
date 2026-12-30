@@ -9,7 +9,7 @@
 
 const { default: AxeBuilder } = require("@axe-core/playwright");
 const { test, expect } = require("./helpers/demo");
-const { inkBox } = require("./helpers/pixels");
+const { inkBox, drawnRows } = require("./helpers/pixels");
 
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
@@ -44,6 +44,7 @@ function buildCard(page, change = {}) {
             else options[key] = value;
         }
         if (change.route === "from") options.route = { from: "MP4", control: select };
+        if (change.route === "menu") options.route = { label: "To", control: [select, window.kit.ui.menuButton({ label: "Link Access", choices: [{ value: "public", icon: "public", name: "Public" }], value: "public" }).element] };
         window.made = window.kit.ui.card(options);
         window.made.element.id = "made";
         window.made.element.style.maxWidth = "320px";
@@ -500,12 +501,54 @@ test("every button on a card is one size: the same height, padding, font size an
     }));
     expect(sizes).toHaveLength(9);
     expect(sizes.filter((s) => s.busy)).toHaveLength(2);
-    // 0.1rem 0.45rem of padding, 0.72rem text at a line height of 1.5, a 1px border: 1.6 + 17.28 + 1.6 + 2.
+    // 0.1rem 0.45rem of padding, 0.72rem text at a line height of 1.5, a 1px border.
     for (const size of sizes) {
         expect({ ...size, busy: undefined }).toEqual({ height: sizes[0].height, padding: "1.6px 7.2px", fontSize: "11.52px", lineHeight: "17.28px", border: "1px 1px 1px 1px", busy: undefined });
     }
-    expect(sizes[0].height).toBeCloseTo(22.48, 1);
+    expect(sizes[0].height).toBe(24);
+
+    // Larger text makes them taller, and still whole.
+    await main.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+    expect(await main.locator("#made .btn").evaluateAll((buttons) => [...new Set(buttons.map((b) => b.getBoundingClientRect().height))])).toEqual([32]);
 });
+
+for (const scale of [1, 1.25, 1.5]) {
+    test.describe(`its buttons at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("every button is drawn at one height wherever it falls: filled, outlined, hovered, disabled, busy, an icon or in the route", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await buildCard(main, { route: "menu" });
+            await main.evaluate(() => {
+                const icon = document.createElement("button");
+                icon.type = "button";
+                icon.className = "btn btn-outline-secondary kit-icon-button";
+                icon.setAttribute("aria-label", "Move Up");
+                icon.innerHTML = '<span class="material-icons-round" aria-hidden="true">arrow_upward</span>';
+                const actions = [["Upload", "primary"], ["Pause", "outline-secondary"], ["Cancel", "outline-danger"], ["Retry", "outline-secondary", true], ["Copy", "outline-secondary"]];
+                window.made.update({ rows: [icon], actions: actions.map(([label, variant, disabled]) => ({ label, variant, disabled, onClick() {} })) });
+                window.kit.ui.busy(document.querySelector("#made .kit-card-actions .btn:last-child"), "Copying…");
+            });
+            const buttons = main.locator("#made .btn");
+            await expect(buttons).toHaveCount(7);
+            // The route's is as tall as its select.
+            const tall = async (button) => (await button.evaluate((b) => b.closest(".kit-card-route") !== null) ? 28 : 24) * scale;
+            for (const offset of [0, 0.3, 0.5, 0.8]) {
+                await main.evaluate((offset) => { document.getElementById("made").style.marginTop = `${offset}px`; }, offset);
+                for (const button of await buttons.all()) {
+                    const name = `${await button.textContent()} at ${offset}px`;
+                    await main.mouse.move(0, 0);
+                    expect((await drawnRows(main, button)).count, name).toBe(await tall(button));
+                    if (await button.isEnabled()) {
+                        await button.hover();
+                        expect((await drawnRows(main, button)).count, `${name}, hovered`).toBe(await tall(button));
+                    }
+                }
+            }
+        });
+    });
+}
 
 // -- Refusals and axe ----------------------------------------------------------------
 

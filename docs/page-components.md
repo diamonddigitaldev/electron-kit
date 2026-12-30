@@ -344,8 +344,9 @@ card.update({
   given, with the button, so it can be made busy. `disabled: true` shows a button that can't be pressed yet (Upload
   on a card with nowhere to go); left out, it's enabled. A busy button stays busy through an update until it's
   restored. **Every button on a card is one size**, whatever its variant and
-  while it's busy: `0.1rem 0.45rem` of padding, `0.72rem` text, a line height of 1.5 and a 1px border, set outright.
-  A Bootstrap button in the app's rows is the same size.
+  while it's busy: 24px tall, `0.1rem 0.45rem` of padding, `0.72rem` text, a line height of 1.5 and a 1px border,
+  set outright. It's taller with larger text. A Bootstrap button in the app's rows is the same size, and one in the
+  route is as tall as the control beside it.
 - **`locked` and `canRemove`:** `locked` is for a card whose work is under way: Advanced Options and the route's
   control are disabled, and so is Remove, unless `canRemove` says otherwise. A card waiting its turn, such as a
   queued upload, is locked but can still be taken off the list: `{ locked: true, canRemove: true }`.
@@ -414,6 +415,7 @@ kit.keys.onKey((event) => {
 ```
 
 - **The layout:** as many columns of at least 272px as fit, `0.75rem` apart, the cards in the order they're added.
+  A row's cards are as tall as its tallest, each with its buttons on its bottom edge.
   Where 272px doesn't fit, one column fills what there is.
   `container` is the app's element; the grid takes it over (`.kit-card-grid`), and one that's a grid already is refused.
 - **A click:** a plain click selects that card alone, or, when it's one of several selected, keeps them all (so a
