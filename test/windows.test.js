@@ -237,11 +237,20 @@ test("a main window made with fullScreen goes full screen for its page, which he
     assert.equal(win.state.menuBar, false);
     assert.deepEqual(win.webContents.sent, [true, false, true].map((on) => ({ channel: "window:full-screen", args: [on] })));
 
-    // An app that had hidden its menu bar itself keeps it hidden.
     win.emit("leave-full-screen");
     await menuBarSeenTo();
     assert.equal(win.state.menuBar, true);
+    // Asked for by the page, and ended by the system: Electron doesn't bring the menu bar back then.
+    ask(loaded, "window:set-full-screen", win, true);
+    await menuBarSeenTo();
+    win.state.fullScreen = false;
+    win.emit("leave-full-screen");
+    await menuBarSeenTo();
+    assert.equal(win.state.menuBar, true);
+
+    // An app that hides its menu bar itself keeps it hidden.
     win.state.menuBar = false;
+    win.emit("focus");
     for (const name of ["enter-full-screen", "leave-full-screen"]) {
         win.emit(name);
         await menuBarSeenTo();

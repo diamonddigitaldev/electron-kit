@@ -1379,6 +1379,13 @@
 
     // -- The shell -------------------------------------------------------------
 
+    /**
+     * The Escapes a grid of cards has used to clear its selection, so they
+     * don't leave full screen too. Kept here, not said with preventDefault():
+     * the app's own Escape shortcuts (kit.keys.onKey()) still hear them.
+     */
+    const usedEscapes = new WeakSet();
+
     /** The frame's class in full screen, and the one it has too while the view showing is an edge-to-edge one (kit.css). */
     const FULL_SCREEN = "kit-full-screen";
     const EDGE_TO_EDGE = "kit-edge-to-edge";
@@ -1565,7 +1572,7 @@
         // Escape leaves, unless the app, a menu or a prompt has used it. On the window, so it's heard after they are.
         // Held down, it doesn't go on to leave after closing one of them.
         addEventListener("keydown", (event) => {
-            if (full && event.key === "Escape" && !event.repeat && !event.defaultPrevented && !modalOpen()) leaveFullScreen();
+            if (full && event.key === "Escape" && !event.repeat && !event.defaultPrevented && !usedEscapes.has(event) && !modalOpen()) leaveFullScreen();
         });
 
         // Collapse: the labels hide visually, but stay each item's name; each item gets its label as a tooltip.
@@ -2287,8 +2294,7 @@
                 event.preventDefault();
                 selectAll();
             } else if (event.key === "Escape") {
-                // Used, if there was a selection to clear: in full screen, it doesn't leave that too.
-                if (selected.size > 0) event.preventDefault();
+                if (selected.size > 0) usedEscapes.add(event);
                 clear();
             }
         }, { view });
