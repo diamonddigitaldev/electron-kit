@@ -2195,6 +2195,49 @@ fieldset:disabled .btn.kit-menu-toggle {
     background-color: rgba(var(--accent-rgb), var(--wash-hover-fill));
 }
 
+.kit-drop-zone[hidden] {
+    display: none;
+}
+
+/* fill: the box is the whole empty view. Straight inside its area, the area is
+   as tall as the view and the box takes what the rest leaves; inside anything
+   else, that has to be a flex box as big. It asks for no height of its own
+   past its contents, so it fits the smallest window. */
+.kit-drop-area.kit-drop-fills {
+    flex-grow: 1;
+}
+
+.kit-drop-area.kit-drop-fills:has(> .kit-drop-zone:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+}
+
+.kit-drop-zone.kit-drop-fill {
+    flex: 1 0 auto;
+    align-self: stretch;
+    width: 100%;
+    min-height: 0;
+    padding: 1rem;
+}
+
+/* With files in the view the box is gone, and while more are dragged over it
+   the same dashed edge is drawn round the part of the list that shows:
+   page/kit.js puts it there. It's 4px out from the cards, where .app-content
+   cuts them off, so none is ever drawn across it, and it stops short of the
+   scrollbar's gap. Behind the list, so its wash is too. */
+.kit-drop-area.drag-over-list {
+    isolation: isolate;
+}
+
+.kit-drop-edge {
+    position: fixed;
+    z-index: -1;
+    border: 2px dashed rgba(var(--accent-rgb), var(--wash-active-border));
+    border-radius: var(--radius-zone);
+    background-color: rgba(var(--accent-rgb), var(--wash-active-fill));
+    pointer-events: none;
+}
+
 .kit-drop-area.drag-over .kit-drop-zone {
     border-color: rgba(var(--accent-rgb), var(--wash-active-border));
     background-color: rgba(var(--accent-rgb), var(--wash-active-fill));

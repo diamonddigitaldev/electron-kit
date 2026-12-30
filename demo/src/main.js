@@ -82,6 +82,8 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
                 sampleWork.start();
                 setTimeout(sampleWork.finish, SAMPLE_WORK_MS);
             } },
+            // To see its drop zone, which fills the empty view.
+            { label: "Empty Queue", click: () => kit.windows.main()?.webContents.send("demo:empty-queue") },
             { label: "Show Sample Player", click: () => kit.windows.main()?.loadFile(path.join(__dirname, "player.html")) },
             // Whoever asks for full screen, the kit's frame follows.
             { label: "Full Screen", accelerator: "F11", role: "togglefullscreen" },

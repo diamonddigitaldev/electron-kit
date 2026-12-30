@@ -262,7 +262,20 @@ actions.update({ runLabel: "Convert 2 Selected" });   // the primary action's wo
   list under `.drag-over`. A drop anywhere else in the page opens nothing, where the window would otherwise
   navigate to the file. With `icon`, `label` and `onBrowse`, it also builds `zone`, the dashed box: the glyph,
   the label, "or" and a `Select Files` button. The whole box browses, bar its button, and it's lit while files are
-  over the area. The app puts `zone` where it goes.
+  over the area. The app puts `zone` where it goes, and hides it with `zone.hidden` once there are files.
+- **`fill: true`** makes the zone the whole empty view, its dashed edge out to the view's own, for a section with
+  nothing else to show until it has files. `area` is the section and `zone` goes straight in it, after any heading:
+  it takes the height that's left, and scrolls in a window too small for it. Anywhere else, the
+  box it goes in has to be a flex box as big as the view. With files there and the zone hidden, the same dashed edge
+  shows round `list`, the element in `area` that holds the files, while more are dragged over the section, and `area`
+  has the class `drag-over-list`. It ends short of the scrollbar, and stays round what shows as the section scrolls.
+  Nothing moves. Leave 8px or more between `list` and what's above it.
+
+  ```js
+  const { zone } = kit.ui.dropZone($("convert-view"), { onPaths, icon: "swap_horiz", label: "Drag & Drop Files or Folders Here", onBrowse, fill: true, list: $("convert-list") });
+  $("convert-list").before(zone);
+  zone.hidden = files.length > 0;   // each time the list changes
+  ```
 - **`kit.ui.progress({ label, thin })`** is Bootstrap's `.progress` in the accent, `role="progressbar"`, named by
   `label`. `set(null)` takes the value away and slides a 40% bar across; under reduced motion that bar is full,
   faded and still. `set(percent, { paused: true })` is paused work: the bar keeps its value (and `aria-valuenow`),

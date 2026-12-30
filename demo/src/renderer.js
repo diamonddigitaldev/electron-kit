@@ -206,7 +206,7 @@ function conversion(spec) {
         icon: spec.icon,
         name: spec.name,
         onConfigure: spec.seconds ? () => chooseFrame(item) : says("Advanced Options open here."),
-        onRemove: () => queue.remove(card),
+        onRemove: () => removeFromQueue(card),
         route: { from: spec.from, control: select },
     });
     item.draw = () => {
@@ -249,7 +249,7 @@ function transfer(spec) {
         icon: spec.icon,
         name: spec.name,
         onConfigure: upload ? () => openAdvanced([card]) : says("Advanced Options open here."),
-        onRemove: () => queue.remove(card),
+        onRemove: () => removeFromQueue(card),
         route: { label: upload ? "To" : "Save to", control: upload ? [select, access.element] : select },
     });
     item.options = { lifetime: { value: 7, unit: "days" }, downloads: 10 };
@@ -295,7 +295,48 @@ function transfer(spec) {
 
 /** Remove the cards that can go (not one at work), as Remove in the bar and the Delete key do. */
 function removeAll(cards) {
-    for (const card of cards.filter((c) => items.get(c).removable)) queue.remove(card);
+    for (const card of cards.filter((c) => items.get(c).removable)) removeFromQueue(card);
+}
+
+/** The Queue's drop zone, the whole view while there's nothing in it. */
+let queueZone = null;
+
+function addToQueue(card) {
+    queue.add(card);
+    queueZone.hidden = true;
+}
+
+function removeFromQueue(card) {
+    queue.remove(card);
+    items.delete(card);
+    queueZone.hidden = queue.cards.length > 0;
+}
+
+/** Take everything out of the Queue, for the menu's Empty Queue. */
+function emptyQueue() {
+    for (const card of queue.cards) removeFromQueue(card);
+}
+
+/** Files dropped on the Queue, or picked with its button, are uploads. */
+function takeFiles() {
+    const picker = Object.assign(document.createElement("input"), { type: "file", multiple: true, hidden: true });
+    const add = (paths) => {
+        for (const file of paths) addToQueue(transfer({ icon: "upload_file", name: file.split(/[\\/]/).pop(), server: "drop", state: "ready" }));
+    };
+    picker.addEventListener("change", () => {
+        add(Array.from(picker.files, (file) => window.kitAPI.getPathForFile(file)));
+        picker.value = "";
+    });
+    queueZone = window.kit.ui.dropZone($("queue-view"), {
+        onPaths: add,
+        icon: "upload_file",
+        label: "Drag & Drop Files Here",
+        onBrowse: () => picker.click(),
+        fill: true,
+        list: $("queue"),
+    }).zone;
+    $("queue").before(queueZone);
+    $("queue-view").append(picker);
 }
 
 /** The Queue: the two shapes side by side, in every tone between them, and the bar over them. */
@@ -324,6 +365,7 @@ function fillQueue() {
             { label: "Remove", variant: "outline-danger", selection: true, enabled: (scope) => scope.some((card) => items.get(card).removable), onClick: removeAll },
         ],
     });
+    takeFiles();
     bar.element.classList.add("mb-2");
     $("queue").before(bar.element);
     // Delete is the app's key: it knows which cards can go.
@@ -345,7 +387,7 @@ function fillQueue() {
         transfer({ icon: "file_copy", name: "38 files", server: "drop", meta: "1.2 GB · IMG_2041.jpg and 37 More", state: "running", percent: 62, files: 38, fileAt: 24 }),
         conversion({ icon: "audio_file", name: "notes.m4a", from: "M4A", target: "mp3", meta: "44.1 kHz · 3:12 · 4.4 MB", state: "cancelled" }),
         transfer({ icon: "download", name: "Link from drop.example.com", meta: "drop.example.com", state: "reading" }),
-    ]) queue.add(card);
+    ]) addToQueue(card);
 }
 
 // -- Advanced Options ---------------------------------------------------------------
@@ -683,6 +725,7 @@ async function init() {
     drawChecks();
 
     $("open-isolated").addEventListener("click", () => window.electronAPI.openIsolatedWindow());
+    window.electronAPI.onEmptyQueue(emptyQueue);
     document.body.dataset.ready = "true";
 }
 

@@ -31,14 +31,16 @@
 // - a form (kit.ui.dialog()), the demo's Advanced Options over the Queue,
 //   its first field focused; and a wide one, Choose a Frame, its slider
 //   focused by keyboard, with a toast over it;
+// - the Queue with a file dragged over it, the dashed edge lit round its
+//   list, and empty, its drop zone the whole view;
 // - the sample player, in place of the demo's page: the dock
 //   (kit.ui.mountShell({ dock })) under its picture, Play focused by keyboard;
 //   and full screen, the dock floating over the picture.
-// All twenty-seven in the demo's accent, in the light and dark themes. The
+// All twenty-nine in the demo's accent, in the light and dark themes. The
 // seven that show the most accent (the rail, Controls toggled, the Queue at
 // rest and selected, the bar and its panel, the form) again in each of the
 // three apps' accents (test/fixtures/accents/), in both themes; the player's
-// two in Diamond Media Player's. 100 images.
+// two in Diamond Media Player's. 104 images.
 //
 // So that an image only changes when the look does: the window's page is
 // 760 x 600 at a scale factor of 1, drawn without the GPU; motion is reduced, so every transition ends
@@ -80,6 +82,13 @@ async function tab(page, count) {
 
 /** Nothing focused: a click leaves its button focused, though without a ring. */
 const blur = (page) => page.evaluate(() => document.activeElement?.blur());
+
+/** A file dragged onto the Queue, or off it. */
+const dragOverQueue = (page, type) => page.evaluate((type) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["x"], "a.txt"));
+    document.getElementById("queue-view").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+}, type);
 
 /** Lay an app's accent over the demo's, in the page as it's loaded now. */
 async function useAccent(main, accent) {
@@ -377,6 +386,22 @@ const STATES = {
         await expect(main.getByRole("slider", { name: "Frame" })).toBeFocused();
         await main.evaluate(() => window.kit.ui.toast("Time copied.", { type: "success", timeout: 0 }));
         await expect(main.locator("dialog[open] .toast-note")).toBeVisible();
+    },
+    "queue-over": async (main) => {
+        // A file dragged over the Queue with its cards there: the dashed edge round the list.
+        await main.evaluate(() => document.querySelectorAll("dialog[open] .toast-note").forEach((note) => note.remove()));
+        await main.keyboard.press("Escape");
+        await expect(main.locator("dialog[open]")).toHaveCount(0);
+        await main.locator("#queue").evaluate((queue) => { for (let node = queue; node; node = node.parentElement) node.scrollTop = 0; });
+        await dragOverQueue(main, "dragenter");
+        await expect(main.locator("#queue-view")).toHaveClass(/drag-over-list/);
+        await blur(main);
+    },
+    "queue-empty": async (main, demo) => {
+        // Emptied from the menu: the drop zone fills the view.
+        await dragOverQueue(main, "dragleave");
+        await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
+        await expect(main.locator("#queue-view .kit-drop-zone")).toBeVisible();
     },
     "player": async (main, demo, accent) => {
         // The sample player, in place of the demo's page: the dock under its picture, on the expanded rail, Play

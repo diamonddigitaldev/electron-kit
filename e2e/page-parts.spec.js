@@ -336,6 +336,9 @@ test("the drop zone browses from anywhere in the box, once from its button, and 
         [document.createElement("div"), { onPaths() {}, icon: "add" }],
         [document.createElement("div"), { onPaths() {}, icon: "add", label: "Drop Here" }],
         [document.getElementById("files"), { onPaths() {} }],
+        [document.createElement("div"), { onPaths() {}, icon: "add", label: "Drop Here", onBrowse() {}, fill: "yes" }],
+        [document.createElement("div"), { onPaths() {}, fill: true }],
+        [document.createElement("div"), { onPaths() {}, icon: "add", label: "Drop Here", onBrowse() {}, fill: true }],
     ].map(([area, options]) => {
         try {
             window.kit.ui.dropZone(area, options);
@@ -350,7 +353,191 @@ test("the drop zone browses from anywhere in the box, once from its button, and 
         "kit.ui.dropZone(): label must be text, in Title Case.",
         "kit.ui.dropZone(): onBrowse must be a function.",
         "kit.ui.dropZone(): the area already takes drops.",
+        "kit.ui.dropZone(): fill must be true or false.",
+        "kit.ui.dropZone(): fill needs the zone's icon, label and onBrowse.",
+        "kit.ui.dropZone(): fill needs list, the element in the area that holds the files.",
     ]);
+});
+
+/** The demo's Queue, whose drop zone fills it, emptied from the menu. */
+async function emptyQueue(demo, main) {
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
+    await expect(main.locator("#queue-view .kit-drop-zone")).toBeVisible();
+}
+
+/** Where the empty view's zone is, what's left round it, and whether anything scrolls. */
+const zoneFit = (main) => main.evaluate(() => {
+    const content = document.querySelector(".app-content");
+    const style = getComputedStyle(content);
+    const view = content.getBoundingClientRect();
+    const zone = document.querySelector("#queue-view .kit-drop-zone").getBoundingClientRect();
+    return {
+        left: zone.left - view.left - parseFloat(style.paddingLeft),
+        right: view.right - parseFloat(style.paddingRight) - zone.right,
+        bottom: view.bottom - parseFloat(style.paddingBottom) - zone.bottom,
+        tall: zone.height / view.height,
+        scrolls: content.scrollHeight > content.clientHeight || content.scrollWidth > content.clientWidth,
+    };
+});
+
+test("a zone that fills is the whole empty view, down to the smallest window, and takes a file dropped anywhere in it", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await emptyQueue(demo, main);
+    const win = await demo.app.browserWindow(main);
+    for (const [width, height] of [[1100, 780], [760, 600], [480, 400]]) {
+        await win.evaluate((win, [width, height]) => win.setSize(width, height), [width, height]);
+        await expect.poll(async () => {
+            const { left, right, bottom, scrolls } = await zoneFit(main);
+            return [Math.max(...[left, right, bottom].map(Math.abs)) < 1, scrolls];
+        }, `${width} x ${height}`).toEqual([true, false]);
+        expect((await zoneFit(main)).tall, `${width} x ${height}`).toBeGreaterThan(0.6);
+    }
+
+    const { dir } = await filesFromDisk(main, ["a.mp4"]);
+    try {
+        // Each corner of the dashed box, by what's there under the pointer.
+        const corners = await main.locator("#queue-view .kit-drop-zone").evaluate((zone) => {
+            const { left, right, top, bottom } = zone.getBoundingClientRect();
+            return [[left + 10, top + 10], [right - 10, top + 10], [left + 10, bottom - 10], [right - 10, bottom - 10]]
+                .map(([x, y]) => document.elementFromPoint(x, y).closest(".kit-drop-area")?.id);
+        });
+        expect(corners).toEqual(Array(4).fill("queue-view"));
+        await dropOn(main, "#queue-view .kit-drop-zone", { leaveFirst: true });
+        await expect(main.locator("#queue-view")).toHaveClass(/drag-over/);
+        await expect(main.locator("#queue-view")).not.toHaveClass(/drag-over-list/);
+        await dropOn(main, "#queue-view .kit-drop-zone");
+        await expect(main.getByRole("group", { name: "a.mp4" })).toBeVisible();
+        await expect(main.locator("#queue-view .kit-drop-zone")).toBeHidden();
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+/** Where the dashed edge is, against the bar over the cards, the cards, the scroller and its scrollbar. */
+const edgeFit = (main) => main.evaluate(() => {
+    const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const content = document.querySelector(".app-content");
+    const view = content.getBoundingClientRect();
+    const edge = rect(".kit-drop-edge");
+    return {
+        edge: edge.toJSON(),
+        list: rect("#queue").toJSON(),
+        above: rect("#queue-view .kit-bulk-bar").bottom,
+        header: rect(".app-header").bottom,
+        view: view.toJSON(),
+        // Where the scrollbar's thumb starts: its bar is a transparent gap, then the 6px thumb.
+        thumb: view.left + content.clientLeft + content.clientWidth + 8,
+        scrolled: content.scrollTop,
+        most: content.scrollHeight - content.clientHeight,
+    };
+});
+
+for (const [width, height] of [[760, 600], [480, 400]]) {
+    test(`with files there, a dashed edge goes round what shows of the list while more are over it, however far it's scrolled: ${width} x ${height}`, async ({ demo }) => {
+        const main = await demo.mainWindow();
+        const win = await demo.app.browserWindow(main);
+        await win.evaluate((win, [width, height]) => win.setSize(width, height), [width, height]);
+        await main.getByRole("button", { name: "Queue", exact: true }).click();
+        const area = main.locator("#queue-view");
+        const card = main.locator("#queue .kit-card").first();
+        const { dir } = await filesFromDisk(main, ["a.mp4"]);
+        try {
+            await expect(area.locator(".kit-drop-zone")).toBeHidden();
+            await expect(main.locator(".kit-drop-edge")).toHaveCount(0);
+            const [before, count] = [await card.boundingBox(), await main.locator("#queue .kit-card").count()];
+            await dropOn(main, "#queue .kit-card", { leaveFirst: true });
+            await expect(area).toHaveClass(/drag-over-list/);
+            await expect(main.locator(".kit-drop-edge")).toHaveCount(1);
+            expect(await card.boundingBox()).toEqual(before);
+
+            // At the top: under the bar, round the cards.
+            const top = await edgeFit(main);
+            expect(top.edge.top).toBeGreaterThan(top.above);
+            expect(top.edge.top).toBeCloseTo(top.list.top - 6, 1);
+
+            const bottoms = [top.edge.bottom];
+            for (const part of [10, 0.5, 1]) {
+                // A little (the heading half gone, the bar still there), halfway, and all the way.
+                await main.locator(".app-content").evaluate((content, part) => {
+                    content.scrollTop = part > 1 ? part : part * (content.scrollHeight - content.clientHeight);
+                }, part);
+                await main.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                const now = await edgeFit(main);
+                expect(now.edge.top, `scrolled ${now.scrolled}`).toBeGreaterThan(now.above);
+                expect(now.edge.top, `scrolled ${now.scrolled}`).toBeGreaterThan(now.header);
+                // Once the list is past the top, the edge is just outside where the view cuts it off.
+                if (part <= 1) expect(now.edge.top, `scrolled ${now.scrolled}`).toBeCloseTo(now.view.top - 2, 1);
+                bottoms.push(now.edge.bottom);
+            }
+            expect(new Set(bottoms).size).toBe(1);
+            const last = await edgeFit(main);
+            expect(last.edge.bottom).toBeCloseTo(last.view.bottom + 2, 1);
+            expect(last.edge.right).toBeLessThan(last.thumb - 1);
+            expect(last.edge.left).toBeCloseTo(last.view.left - 2, 1);
+
+            // Something after the cards isn't in it either.
+            await main.evaluate(() => document.getElementById("queue").after(Object.assign(document.createElement("p"), { id: "after", textContent: "After" })));
+            await main.locator("#after").scrollIntoViewIfNeeded();
+            await expect.poll(() => main.evaluate(() => document.getElementById("after").getBoundingClientRect().top - document.querySelector(".kit-drop-edge").getBoundingClientRect().bottom)).toBeCloseTo(-6, 1);
+
+            await dropOn(main, "#queue .kit-card");
+            await expect(area).not.toHaveClass(/drag-over/);
+            await expect(main.locator(".kit-drop-edge")).toHaveCount(0);
+            await expect(main.locator("#queue .kit-card")).toHaveCount(count + 1);
+            // The bar over the cards isn't in the edge, but takes a drop.
+            await dropOn(main, "#queue-view .kit-bulk-bar");
+            await expect(main.locator("#queue .kit-card")).toHaveCount(count + 2);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+}
+
+test("axe finds nothing in a list with the dashed edge round it, in both themes", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    const { dir } = await filesFromDisk(main, ["a.mp4"]);
+    try {
+        await dropOn(main, "#queue .kit-card", { leaveFirst: true });
+        await expect(main.locator(".kit-drop-edge")).toHaveCount(1);
+        const found = [];
+        for (const theme of ["light", "dark"]) {
+            await demo.useTheme(main, theme);
+            await settled(main);
+            found.push(...(await violations(main)).map((line) => `${theme}: ${line}`));
+        }
+        expect(found).toEqual([]);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("axe finds nothing in an empty view its zone fills, at rest and lit, in both themes; Select Files has its ring", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await emptyQueue(demo, main);
+    const { dir } = await filesFromDisk(main, ["a.mp4"]);
+    try {
+        const found = [];
+        for (const lit of [false, true]) {
+            if (lit) await dropOn(main, "#queue-view", { leaveFirst: true });
+            for (const theme of ["light", "dark"]) {
+                await demo.useTheme(main, theme);
+                await main.mouse.move(0, 0);
+                await settled(main);
+                found.push(...(await violations(main)).map((line) => `${theme}: ${line}`));
+            }
+        }
+        await main.getByRole("button", { name: "Select Files" }).focus();
+        await main.keyboard.press("Shift+Tab");
+        await main.keyboard.press("Tab");
+        const stop = await focused(main);
+        expect(stop.name).toBe("Select Files");
+        found.push(ringProblem(stop));
+        expect(found.filter(Boolean)).toEqual([]);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
 });
 
 // -- Keys ------------------------------------------------------------------------------

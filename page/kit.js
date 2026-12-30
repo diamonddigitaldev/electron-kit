@@ -1808,6 +1808,49 @@
     /** Whether the page's guard against a stray drop is in place. */
     let dropGuarded = false;
 
+    /** An element's content box, without its scrollbar, in the window. */
+    function contentBox(element) {
+        const box = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        const [left, top] = [box.left + element.clientLeft, box.top + element.clientTop];
+        return {
+            left: left + parseFloat(style.paddingLeft),
+            top: top + parseFloat(style.paddingTop),
+            right: left + box.width - (element.offsetWidth - element.clientWidth) - parseFloat(style.paddingRight),
+            bottom: top + box.height - (element.offsetHeight - element.clientHeight) - parseFloat(style.paddingBottom),
+        };
+    }
+
+    /**
+     * Keep the drop zone's edge round what shows of the list, for as long as
+     * it's in the page: from the list's top, or the top of the view once that
+     * has scrolled past it, to the bottom of the view, or of the list if
+     * something comes after it. Worked out on each frame, as the list can
+     * scroll or change under a drag.
+     */
+    function followList(edge, list, area) {
+        const OUT = 6;
+        const place = () => {
+            if (!edge.isConnected) return;
+            let scroller = list;
+            while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+            const view = contentBox(scroller ?? document.documentElement);
+            const inside = contentBox(list);
+            let next = list.nextElementSibling;
+            while (next && (next === edge || !next.checkVisibility())) next = next.nextElementSibling;
+            const top = Math.max(view.top, inside.top) - OUT;
+            const bottom = Math.min(view.bottom, next ? inside.bottom : contentBox(area).bottom) + OUT;
+            Object.assign(edge.style, {
+                left: `${inside.left - OUT}px`,
+                top: `${top}px`,
+                width: `${inside.right - inside.left + 2 * OUT}px`,
+                height: `${Math.max(0, bottom - top)}px`,
+            });
+            requestAnimationFrame(place);
+        };
+        place();
+    }
+
     /**
      * Take files dropped onto an element: a section, usually, so anywhere in it
      * takes them. While files are dragged over it, it has the class drag-over,
@@ -1820,12 +1863,15 @@
      * With an icon and a label, it also builds the house drop zone for when
      * there's nothing there yet: a dashed box with the glyph, the label, "or"
      * and a button that browses instead (the whole box does, bar its button),
-     * lit while files are over the area. The app puts it where it goes.
+     * lit while files are over the area. The app puts it where it goes, and
+     * hides it (hidden) once there are files. With fill, it's the whole empty
+     * view, and with files there, the same dashed edge shows round list, the
+     * element that holds them, while more are dragged over the area.
      * @param {HTMLElement} area
-     * @param {{ onPaths: (paths: string[]) => void, icon?: string, label?: string, browseLabel?: string, onBrowse?: () => void }} options
+     * @param {{ onPaths: (paths: string[]) => void, icon?: string, label?: string, browseLabel?: string, onBrowse?: () => void, fill?: boolean, list?: HTMLElement }} options
      * @returns {{ zone: HTMLElement | null }}
      */
-    function dropZone(area, { onPaths, icon: glyph, label, browseLabel = "Select Files", onBrowse } = {}) {
+    function dropZone(area, { onPaths, icon: glyph, label, browseLabel = "Select Files", onBrowse, fill = false, list = null } = {}) {
         const fail = (message) => {
             throw new Error(`kit.ui.dropZone(): ${message}`);
         };
@@ -1838,6 +1884,9 @@
             if (typeof onBrowse !== "function") fail("onBrowse must be a function.");
             if (typeof browseLabel !== "string" || browseLabel === "") fail("browseLabel must be text.");
         }
+        if (typeof fill !== "boolean") fail("fill must be true or false.");
+        if (fill && !wantsZone) fail("fill needs the zone's icon, label and onBrowse.");
+        if (fill && !(list instanceof HTMLElement && list !== area && area.contains(list))) fail("fill needs list, the element in the area that holds the files.");
         if (area.classList.contains("kit-drop-area")) fail("the area already takes drops.");
 
         if (!dropGuarded) {
@@ -1847,23 +1896,37 @@
         }
 
         area.classList.add("kit-drop-area");
+        area.classList.toggle("kit-drop-fills", fill);
+        let zone = null;
         let depth = 0;
+        const edge = fill ? el("div", { className: "kit-drop-edge", attrs: { "aria-hidden": "true" } }) : null;
+        /** Lit while files are over the area: the zone, or round the list when it fills a view that has files in it. */
+        const light = (on) => {
+            const round = on && fill && !zone.checkVisibility();
+            area.classList.toggle("drag-over", on);
+            area.classList.toggle("drag-over-list", round);
+            if (!round) edge?.remove();
+            else if (!edge.isConnected) {
+                area.append(edge);
+                followList(edge, list, area);
+            }
+        };
         const hasFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
         area.addEventListener("dragenter", (event) => {
             if (!hasFiles(event)) return;
             event.preventDefault();
             depth++;
-            area.classList.add("drag-over");
+            light(true);
         });
         area.addEventListener("dragleave", (event) => {
             if (!hasFiles(event)) return;
             depth = Math.max(0, depth - 1);
-            if (depth === 0) area.classList.remove("drag-over");
+            if (depth === 0) light(false);
         });
         area.addEventListener("drop", (event) => {
             event.preventDefault();
             depth = 0;
-            area.classList.remove("drag-over");
+            light(false);
             // Read before anything is awaited: dataTransfer doesn't survive it.
             const paths = Array.from(event.dataTransfer?.files ?? [])
                 .map((file) => bridge()?.getPathForFile(file))
@@ -1874,7 +1937,7 @@
         if (!wantsZone) return { zone: null };
         const browse = el("button", { className: "btn btn-sm btn-secondary", text: browseLabel, attrs: { type: "button" } });
         browse.addEventListener("click", () => onBrowse());
-        const zone = el("div", { className: "kit-drop-zone" }, [
+        zone = el("div", { className: `kit-drop-zone${fill ? " kit-drop-fill" : ""}` }, [
             icon(glyph, "kit-drop-icon"),
             el("p", { className: "kit-drop-label", text: label }),
             el("p", { className: "kit-drop-or", text: "or" }),
