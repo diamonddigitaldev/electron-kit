@@ -88,6 +88,7 @@ button.addEventListener("click", () => shell.setFullScreen(!shell.fullScreen));
   `event.preventDefault()` on the `keydown`.
 - The menu's items keep their keys. One that shows a view, such as Settings, leaves full screen, as there's no rail
   there to go back by.
+- An app that hides its menu bar itself should do it before full screen: the kit shows it again after, if it was there.
 - **Hiding the dock while nobody's moving the mouse is the app's own,** with `hidden`. Show it again when something in
   it takes the focus.
 - The frame has the class `kit-full-screen` meanwhile, and `kit-edge-to-edge` too while such a section shows. They're

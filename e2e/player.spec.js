@@ -253,7 +253,8 @@ test("the window goes full screen from the page and from F11, keeps its size and
     await demo.pressKeys(main, ",", ["control"]);
     await expect.poll(state).toEqual(NOT);
     await expect(main.getByRole("tab", { name: "Update" })).toBeVisible();
-    expect(JSON.parse(fs.readFileSync(path.join(demo.profile, "config.json"), "utf8")).windowBounds).toEqual({ x: 140, y: 120, width: 820, height: 640 });
+    // Saved 500 ms after the last change: the window's, not the screen's.
+    await expect.poll(() => JSON.parse(fs.readFileSync(path.join(demo.profile, "config.json"), "utf8")).windowBounds).toEqual({ x: 140, y: 120, width: 820, height: 640 });
 });
 
 test("axe finds nothing on the player, in the window or in full screen, and every ring in the floating dock shows, in both themes and every accent", async ({ demo }) => {
