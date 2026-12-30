@@ -15,11 +15,17 @@
 //   node .github/scripts/npm-tags.mjs after <version>       the commands to run once it's approved
 //   node .github/scripts/npm-tags.mjs check                 fails when a tag on npm is wrong
 //
-// It reads npm with no credentials, and changes nothing.
+// check also fails when a published release isn't on npm. One under a day old may
+// still be waiting to be approved there, so it's only named.
+//
+// It reads npm and GitHub with no credentials (GH_TOKEN only raises GitHub's rate
+// limit), and changes nothing.
 import fs from "node:fs";
 import kitVersion from "../../main/version.js";
 
 const { compare, isInChannel, isPrerelease, parse } = kitVersion;
+const REPO = "diamonddigitaldev/electron-kit";
+const DAY = 24 * 60 * 60 * 1000;
 const { name: NAME } = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 
 // As the updater has it: a pre-release that isn't a beta is for Alpha only.
@@ -58,10 +64,27 @@ export function stageTag(version, published) {
  * @returns {{ problem: string, command: string }[]}
  */
 export function wrongTags(tags, versions) {
-    return Object.entries(npmTags(versions)).filter(([tag, want]) => (tags[tag] ?? null) !== want).map(([tag, want]) => ({
+    const targets = npmTags(versions);
+    // A tag that's on npm and isn't one of these shouldn't be there.
+    const all = [...new Set([...Object.keys(targets), ...Object.keys(tags)])].map((tag) => [tag, targets[tag] ?? null]);
+    return all.filter(([tag, want]) => (tags[tag] ?? null) !== want).map(([tag, want]) => ({
         problem: `${tag} is ${tags[tag] ?? "missing"}, and should be ${want ?? "gone"}.`,
         command: want === null ? `npm dist-tag rm ${NAME} ${tag}` : `npm dist-tag add ${NAME}@${want} ${tag}`,
     }));
+}
+
+/**
+ * The published releases that aren't on npm. One under a day old may still be
+ * waiting to be approved there.
+ * @param {{ version: string, at: number }[]} releases Each release, and when it was published
+ * @param {string[]} versions Every version on npm
+ * @param {number} now
+ * @returns {{ missing: string[], waiting: string[] }}
+ */
+export function notOnNpm(releases, versions, now) {
+    const absent = releases.filter(({ version }) => !versions.includes(version));
+    const isNew = ({ at }) => now - at < DAY;
+    return { missing: absent.filter((r) => !isNew(r)).map((r) => r.version), waiting: absent.filter(isNew).map((r) => r.version) };
 }
 
 /** The commands that are left once a version has been staged, approved and published with its own tag. */
@@ -79,18 +102,46 @@ async function readNpm() {
     return { versions: Object.keys(versions), tags };
 }
 
+async function readReleases() {
+    const token = process.env.GH_TOKEN;
+    const releases = [];
+    for (let page = 1; ; page++) {
+        const response = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+        if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${REPO}'s releases.`);
+        const some = await response.json();
+        releases.push(...some);
+        if (some.length < 100) break;
+    }
+    const found = releases.filter((r) => !r.draft && parse(r.tag_name)).map((r) => ({ version: r.tag_name, at: Date.parse(r.published_at) }));
+    // There are always some, so none is a failed read.
+    if (found.length === 0) throw new Error(`GitHub gave no releases for ${REPO}.`);
+    return found;
+}
+
+/**
+ * Compares npm with the published releases, and prints what it finds.
+ * @returns {Promise<boolean>} Whether everything is right
+ */
+export async function check() {
+    const [{ versions, tags }, releases] = await Promise.all([readNpm(), readReleases()]);
+    const wrong = wrongTags(tags, versions);
+    const { missing, waiting } = notOnNpm(releases, versions, Date.now());
+    for (const version of missing) console.log(`${version} is released, but isn't on npm. If it's staged, approve it on npmjs.com.`);
+    for (const { problem, command } of wrong) console.log(`${problem}\n    ${command}`);
+    for (const version of waiting) console.log(`${version} was released under a day ago, and isn't on npm yet.`);
+    if (wrong.length === 0) console.log(`Every tag is right: ${Object.entries(tags).map(([tag, v]) => `${tag} ${v}`).join(", ")}.`);
+    return wrong.length === 0 && missing.length === 0;
+}
+
 if (import.meta.main) {
     const [command, wanted] = process.argv.slice(2);
-    const { versions, tags } = await readNpm();
     if (command === "stage-tag") {
-        console.log(stageTag(wanted, versions));
+        console.log(stageTag(wanted, (await readNpm()).versions));
     } else if (command === "after") {
+        const { versions, tags } = await readNpm();
         console.log(commandsAfter(wanted, tags, versions).join("\n"));
     } else if (command === "check") {
-        const wrong = wrongTags(tags, versions);
-        for (const { problem, command: fix } of wrong) console.log(`${problem}\n    ${fix}`);
-        if (wrong.length === 0) console.log(`Every tag is right: ${Object.entries(tags).map(([tag, v]) => `${tag} ${v}`).join(", ")}.`);
-        process.exitCode = wrong.length === 0 ? 0 : 1;
+        process.exitCode = (await check()) ? 0 : 1;
     } else {
         console.error("Give stage-tag <version>, after <version> or check.");
         process.exitCode = 1;

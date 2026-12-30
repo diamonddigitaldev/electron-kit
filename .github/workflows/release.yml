@@ -247,4 +247,6 @@ jobs:
               echo "$commands"
               echo '```'
             fi
+            echo
+            echo "Then check them all: node .github/scripts/npm-tags.mjs check"
           } | tee -a "$GITHUB_STEP_SUMMARY"
