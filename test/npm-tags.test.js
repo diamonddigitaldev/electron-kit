@@ -26,6 +26,14 @@ test("a finished release takes latest, beta and alpha, and next goes; a newer pr
     assert.deepEqual(npmTags(["1.0.0", "2.0.0", "1.0.1"]), { latest: "2.0.0", beta: "2.0.0", alpha: "2.0.0", next: null });
 });
 
+test("a pre-release that isn't a beta, such as an rc, is for alpha, as in the updater's channels", async () => {
+    const { npmTags, stageTag } = await script();
+    for (const version of ["0.2.0-rc.1", "0.2.0-dev.1"]) {
+        assert.equal(stageTag(version, ["0.1.0-beta.17"]), "alpha");
+        assert.deepEqual(npmTags(["0.1.0-beta.17", version]), { latest: version, beta: "0.1.0-beta.17", alpha: version, next: version });
+    }
+});
+
 test("a version is staged with its own kind's tag, and refused when that tag belongs to a newer one", async () => {
     const { stageTag } = await script();
     assert.equal(stageTag("0.1.0-beta.17", ["0.1.0-beta.16"]), "beta");

@@ -1,9 +1,10 @@
 // Works out where each of the kit's npm tags should point, from the versions on
-// npm. A tag only ever moves to a higher version.
+// npm. A tag only ever moves to a higher version, bar latest at the first finished
+// release, when it leaves the pre-releases.
 //
 //   latest   the newest finished release, or, until there is one, the newest version
 //   beta     the newest beta or finished release
-//   alpha    the newest version of any kind
+//   alpha    the newest version of any kind, such as an rc
 //   next     the same as alpha, and gone from the first finished release on
 //
 // Publishing sets one tag, and staging can't change another. The release
@@ -18,10 +19,11 @@
 import fs from "node:fs";
 import kitVersion from "../../main/version.js";
 
-const { compare, isPrerelease, parse } = kitVersion;
+const { compare, isInChannel, isPrerelease, parse } = kitVersion;
 const { name: NAME } = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 
-const isAlpha = (v) => /^[^-]*-alpha/i.test(v);
+// As the updater has it: a pre-release that isn't a beta is for Alpha only.
+const isForBeta = (v) => isInChannel(v, "beta");
 const newest = (versions) => versions.reduce((best, v) => (best === null || compare(v, best) > 0 ? v : best), null);
 
 /**
@@ -33,7 +35,7 @@ export function npmTags(versions) {
     const all = versions.filter(parse);
     const finished = newest(all.filter((v) => !isPrerelease(v)));
     const alpha = newest(all);
-    return { latest: finished ?? alpha, beta: newest(all.filter((v) => !isAlpha(v))), alpha, next: finished ? null : alpha };
+    return { latest: finished ?? alpha, beta: newest(all.filter(isForBeta)), alpha, next: finished ? null : alpha };
 }
 
 /**
@@ -43,7 +45,7 @@ export function npmTags(versions) {
  */
 export function stageTag(version, published) {
     if (!parse(version)) throw new Error(`"${version}" isn't a version.`);
-    const tag = isAlpha(version) ? "alpha" : isPrerelease(version) ? "beta" : "latest";
+    const tag = !isPrerelease(version) ? "latest" : isForBeta(version) ? "beta" : "alpha";
     const target = npmTags([...published, version])[tag];
     if (target !== version) throw new Error(`${version} can't be staged: npm needs a tag for it, and ${tag} belongs to ${target}, which is newer.`);
     return tag;
@@ -69,7 +71,9 @@ export function commandsAfter(version, tags, published) {
 }
 
 async function readNpm() {
-    const response = await fetch(`https://registry.npmjs.org/${NAME.replace("/", "%2f")}`, { headers: { "cache-control": "no-cache" } });
+    // npm serves this for up to 5 minutes from a cache that ignores no-cache. A
+    // query of its own misses it.
+    const response = await fetch(`https://registry.npmjs.org/${NAME.replace("/", "%2f")}?t=${Date.now()}`);
     if (!response.ok) throw new Error(`npm answered ${response.status} for ${NAME}.`);
     const { versions, "dist-tags": tags } = await response.json();
     return { versions: Object.keys(versions), tags };
