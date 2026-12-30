@@ -21,7 +21,8 @@
 //   so an app may say its last upload is done before it has told anyone.
 // - Quitting, by any way, never hides the window. An app may hold before-quit
 //   back, to clean up or because it won't quit after all, and the window
-//   hides again as before if so.
+//   hides again as before if so. If the quit closed the main window before
+//   something else stopped it, the work goes on in the tray without one.
 //
 // Electron can't tell an app whether a Linux desktop shows its icon. Opening
 // the app again always brings the window back (instance.js), or opens it if
@@ -111,6 +112,8 @@ function createTray({ options, name, main, reopen, log }) {
     // The app was asked to quit since it went to the tray. One that held before-quit back to clean up isn't asked
     // again as its cancelled work ends.
     let asked = false;
+    // Whether the main window closed because the app was quitting, and none has been made since.
+    let closedByQuit = false;
 
     const status = () => checkStatus(options.status());
 
@@ -199,10 +202,25 @@ function createTray({ options, name, main, reopen, log }) {
 
     const settleSoon = () => setImmediate(settle);
 
+    /**
+     * The quit was held back after it had closed the main window: with work going, the app goes on in the tray, as
+     * it would have if the window had closed with no quit. Only once that's known, so a quit that goes ahead never
+     * shows the icon.
+     */
+    function keepWork() {
+        if (!closedByQuit || icon || main()) return;
+        const now = status();
+        if (now.count === 0) return;
+        enter(now);
+        tell(now);
+    }
+
     /** Any window, or its page, that stops itself closing has stopped the app quitting too. */
     function windowCreated(win) {
         const askAgain = (quit, stopped) => setImmediate(() => {
-            if (quit === heldBack && stopped()) asked = false;
+            if (quit !== heldBack || !stopped()) return;
+            asked = false;
+            keepWork();
         });
         win.on("close", (event) => {
             if (!quitting()) return;
@@ -224,8 +242,18 @@ function createTray({ options, name, main, reopen, log }) {
     /** A main window was made: closing it with work going hides it, and the icon goes whenever it shows. */
     function mainCreated(win) {
         if (!options) return;
+        closedByQuit = false;
+        let letGo = false;
+        win.on("closed", () => {
+            closedByQuit = letGo;
+            // Its page may have taken a while to let it go, and something else stopped the quit meanwhile.
+            if (letGo) setImmediate(() => {
+                if (!quitting()) keepWork();
+            });
+        });
         win.on("close", (event) => {
-            if (quitting(event)) return;
+            letGo = quitting(event);
+            if (letGo) return;
             if (options.closing?.() === false) {
                 event.preventDefault();
                 return;

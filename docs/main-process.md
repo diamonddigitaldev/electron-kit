@@ -95,6 +95,9 @@ own work, as it does without a tray. If it holds `before-quit` back to clean up 
 - Have `status()` give a `count` of 0 from then on, so closing the window doesn't hide it.
 - If it won't quit after all, show the window. Closing it hides it again as before.
 
+If another window or its page stops the quit after the main window has closed, the work goes on in the tray, and
+Open makes the window again.
+
 The rest is for apps that need it:
 
 | Option or call | What it's for |

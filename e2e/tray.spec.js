@@ -161,16 +161,56 @@ test("a quit that another window refuses leaves the tray working, and the demo q
         other.once("close", (event) => event.preventDefault());
         app.quit();
     });
-    // The quit closed the main window before it was refused. Opening the demo again brings one back.
-    await expect.poll(() => facts(demo)).toMatchObject({ visible: null, showing: false });
+    // The quit closed the main window before it was refused, so the work goes on in the tray without one.
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: null, showing: true });
     expect(await demo.launchSecond([])).toBe(0);
-    await expect.poll(() => facts(demo)).toMatchObject({ visible: true });
+    await expect.poll(() => facts(demo)).toMatchObject({ visible: true, showing: false });
     await closeWindow(demo);
     await expect.poll(() => facts(demo)).toMatchObject({ showing: true });
     const exit = exitOf(demo);
     await finishWork(demo).catch(() => {});
     expect(await exit).toBe(0);
 });
+
+for (const [name, { stay, slow }] of Object.entries({
+    "stay, after the main window has closed: the work goes on in the tray": { stay: true, slow: false },
+    "stay, before the main window's own page has let it close: the work goes on in the tray": { stay: true, slow: true },
+    "leave: the demo quits, with no icon": { stay: false, slow: false },
+})) {
+    test(`a quit that another window's page asks about, answered ${name}`, async ({ demo }) => {
+        const main = await demo.mainWindow();
+        await watch(demo);
+        await startWork(demo);
+        if (slow) {
+            await main.evaluate(() => addEventListener("beforeunload", () => {
+                for (const until = performance.now() + 1500; performance.now() < until;);
+            }));
+        }
+        const page = await demo.openWindowAt("about:blank");
+        await page.evaluate(() => addEventListener("beforeunload", (event) => event.preventDefault()));
+        // Chromium asks only about a page someone has used.
+        await page.mouse.click(5, 5);
+        const other = await demo.app.browserWindow(page);
+        await other.evaluate((win, stay) => {
+            win.webContents.once("will-prevent-unload", (event) => {
+                globalThis.mainWasOpen = globalThis.demoKit.windows.main() !== null;
+                if (!stay) event.preventDefault();
+            });
+        }, stay);
+        const exit = exitOf(demo);
+        await demo.app.evaluate(({ app }) => void setTimeout(() => app.quit(), 50));
+        if (!stay) {
+            expect(await exit).toBe(0);
+            return;
+        }
+        await expect.poll(() => facts(demo)).toMatchObject({ visible: null, showing: true, tooltip: "electron-kit Demo: 1 Running" });
+        expect(await demo.app.evaluate(() => globalThis.mainWasOpen)).toBe(slow);
+        await clickItem(demo, "Open electron-kit Demo");
+        await expect.poll(() => facts(demo)).toMatchObject({ visible: true, showing: false });
+        // Its page would refuse the test's own quit too.
+        await other.evaluate((win) => win.destroy());
+    });
+}
 
 test("another window that's minimised stays open as the work ends", async ({ demo }) => {
     await demo.mainWindow();

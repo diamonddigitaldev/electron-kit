@@ -328,6 +328,90 @@ test("a page that refuses while another's refusal is being asked about still hol
     assert.equal(kit.tray.showing, true);
 });
 
+test("work goes on in the tray when the quit closed the main window before something stopped it, and a quit that goes ahead shows no icon", async (t) => {
+    /** Another window, whose page asks before it goes: meanwhile happens while its dialog is open, then it's answered. */
+    const askOther = ({ electron, beforeQuit }, { stay, meanwhile }) => {
+        const other = new electron.BrowserWindow({ show: false });
+        other.webContents.on("will-prevent-unload", (event) => {
+            meanwhile();
+            if (!stay) event.preventDefault();
+        });
+        beforeQuit();
+        other.webContents.emit("will-prevent-unload", preventable());
+        return other;
+    };
+
+    await t.test("stay", async () => {
+        const running = await app();
+        const { win, kit, trays, notifications, now, calls } = running;
+        askOther(running, { stay: true, meanwhile: () => win.closeNow() });
+        await turn();
+        assert.equal(kit.tray.showing, true, "the work would be out of sight");
+        assert.equal(trays[0].tooltip, "Demo App: 1 Uploading · 1 Queued");
+        assert.equal(notifications.length, 1);
+        await now({ count: 0 });
+        assert.equal(calls.quit, 1, "and it still quits as the work ends");
+    });
+
+    await t.test("another window refuses after the main one has closed", async () => {
+        const { electron, win, kit, trays, created, beforeQuit } = await app();
+        const other = new electron.BrowserWindow({ show: false });
+        other.once("close", (event) => event.preventDefault());
+        beforeQuit();
+        win.closeNow();
+        other.closeNow();
+        await turn();
+        assert.equal(kit.tray.showing, true);
+        click(trays[0], "Open Demo App");
+        assert.equal(created.at(-1).isVisible(), true);
+        assert.equal(kit.tray.showing, false);
+    });
+
+    await t.test("the main window's page lets it go only after the refusal", async () => {
+        const { electron, win, kit, beforeQuit } = await app();
+        const other = new electron.BrowserWindow({ show: false });
+        beforeQuit();
+        win.emit("close", preventable());
+        other.webContents.emit("will-prevent-unload", preventable());
+        await turn();
+        assert.equal(kit.tray.showing, false, "the main window is still there");
+        // Gone, as close() leaves it once its page has answered.
+        win.removeAllListeners("close");
+        win.closeNow();
+        await turn();
+        assert.equal(kit.tray.showing, true);
+    });
+
+    await t.test("leave", async () => {
+        const running = await app();
+        const { win, kit, trays, notifications } = running;
+        const hidden = [];
+        win.hide = () => hidden.push(win);
+        askOther(running, { stay: false, meanwhile: () => win.closeNow() }).closeNow();
+        await turn();
+        await turn();
+        assert.equal(win.isDestroyed(), true);
+        assert.equal(kit.tray.showing, false);
+        assert.deepEqual([hidden.length, trays.length, notifications.length], [0, 0, 0]);
+    });
+
+    await t.test("stay, with nothing going", async () => {
+        const running = await app({ going: { count: 0 } });
+        askOther(running, { stay: true, meanwhile: () => running.win.closeNow() });
+        await turn();
+        assert.equal(running.kit.tray.showing, false);
+    });
+
+    await t.test("a window closed with nothing going, before a quit that's held back", async () => {
+        const running = await app({ going: { count: 0 } });
+        running.win.closeNow();
+        Object.assign(running.work, GOING);
+        askOther(running, { stay: true, meanwhile: () => {} });
+        await turn();
+        assert.equal(running.kit.tray.showing, false);
+    });
+});
+
 test("a quit held back and then let through isn't undone by the first", async () => {
     const { win, electron, beforeQuit } = await app();
     let ready = false;
