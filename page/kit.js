@@ -305,6 +305,17 @@
         }
     }
 
+    /** Keep a hyphenated word in the app's name on one line, in an element whose text has just been set. */
+    function keepNameWhole(element, appName) {
+        for (const word of new Set(appName.match(/\S+-\S+/g))) {
+            for (const node of [...element.childNodes]) {
+                const at = node.nodeType === Node.TEXT_NODE ? node.data.indexOf(word) : -1;
+                if (at === -1) continue;
+                node.replaceWith(node.data.slice(0, at), el("span", { className: "text-nowrap", text: word }), node.data.slice(at + word.length));
+            }
+        }
+    }
+
     /** The least time "Checking for updates…" shows, so a check that fails at once still looks pressed. */
     const CHECK_SHOWN_FOR = 1000;
 
@@ -384,10 +395,18 @@
                 },
                 off: "Updates are checked but not downloaded automatically. You'll be notified when one is available.",
             },
-            onChange: (checked) => api?.setSettings({ autoDownloadUpdates: checked }).catch(() => {}),
+            onChange: (checked) => {
+                keepNameWhole(autoHelp, appName);
+                api?.setSettings({ autoDownloadUpdates: checked }).catch(() => {});
+            },
         });
         autoSwitch.element.classList.add("update-row");
         const auto = autoSwitch.input;
+        const autoHelp = autoSwitch.element.querySelector(".form-text");
+        const setAuto = (checked) => {
+            autoSwitch.set(checked);
+            keepNameWhole(autoHelp, appName);
+        };
         const channel = el("select", { className: "form-select update-channel", attrs: { id: "update-channel", "aria-describedby": "update-channel-help" } },
             UPDATE_CHANNELS.map(({ value, label }) => el("option", { text: label, attrs: { value } })));
         const channelHelp = el("div", { className: "form-text", attrs: { id: "update-channel-help" } });
@@ -470,10 +489,10 @@
                 appName = info.name;
                 repository = info.repository ?? null;
                 version.textContent = `Version ${info.version}`;
-                autoSwitch.set(auto.checked);
+                setAuto(auto.checked);
             },
             showSettings(settings) {
-                autoSwitch.set(settings.autoDownloadUpdates === true);
+                setAuto(settings.autoDownloadUpdates === true);
                 if (UPDATE_CHANNELS.some((c) => c.value === settings.updateChannel)) channel.value = settings.updateChannel;
                 showChannelHelp();
             },
@@ -482,7 +501,10 @@
                 const message = updateMessage(next, appName);
                 const page = message.release && releasePage(repository, next);
                 if (page) statusText.replaceChildren(externalLink(message.release.text, page), message.release.rest);
-                else statusText.textContent = message.text;
+                else {
+                    statusText.textContent = message.text;
+                    keepNameWhole(statusText, appName);
+                }
                 statusPercent.textContent = message.percent ?? "";
                 // Bootstrap's emphasis shades, which hold AA on the page in both themes (its plain ones don't on dark).
                 status.classList.toggle("text-warning-emphasis", message.tone === "warning");

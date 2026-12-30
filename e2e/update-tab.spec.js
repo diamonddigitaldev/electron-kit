@@ -196,6 +196,41 @@ test("the switch's help says what each way does, and changes with it", async ({ 
     await expect(auto).toHaveAccessibleDescription("Updates download by themselves and are installed when you close electron-kit Demo.");
 });
 
+test("the app's name isn't broken at its hyphen, whatever the width", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const pane = await openUpdate(main);
+    await push(demo, { state: "downloaded", version: "1.1.0", percent: 100, dot: true });
+    await expect(pane.getByRole("status")).toContainText("electron-kit Demo.");
+    // Flipped off and on, the help is written again.
+    const auto = pane.getByRole("switch");
+    await auto.click();
+    await auto.click();
+    const broken = await pane.evaluate((pane) => {
+        const texts = { status: pane.querySelector("#update-status"), help: pane.querySelector("#update-auto-help") };
+        const found = [];
+        for (let width = 200; width <= 700; width += 4) {
+            pane.querySelector(".update-tab").style.width = `${width}px`;
+            for (const [name, element] of Object.entries(texts)) {
+                const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+                const lines = new Set();
+                let at = element.textContent.indexOf("electron-kit");
+                for (let node = nodes.nextNode(), left = "electron-kit".length; node && left > 0; at -= node.length, node = nodes.nextNode()) {
+                    if (at >= node.length) continue;
+                    const range = document.createRange();
+                    const from = Math.max(at, 0);
+                    range.setStart(node, from);
+                    range.setEnd(node, Math.min(node.length, from + left));
+                    left -= range.toString().length;
+                    for (const box of range.getClientRects()) lines.add(Math.round(box.top));
+                }
+                if (lines.size !== 1) found.push(`${name}, ${width}px: ${lines.size} lines`);
+            }
+        }
+        return found;
+    });
+    expect(broken).toEqual([]);
+});
+
 test("the tab is two cards in a column: the version, its status and the buttons, then the preferences", async ({ demo }) => {
     const main = await demo.mainWindow();
     const pane = await openUpdate(main);
