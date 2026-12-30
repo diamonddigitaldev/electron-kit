@@ -104,7 +104,7 @@ The rest is for apps that need it:
 
 | Option or call | What it's for |
 |---|---|
-| `closing()` | Heard first when the window is closed, before `status()`. Stop there what ends with the window, such as a question it's asking. Return `false` to keep the window open. |
+| `closing()` | Heard first when the window is closed, before `status()`. Stop there what ends with the window, such as a question it's asking. Return `false` to keep the window open. After a stopped quit the window has already gone: `kit.windows.main()` is `null`, and `false` does nothing. |
 | `open()` | What Open does, in place of showing the main window. An app that can be in the tray before it has made a window needs one, and opening the app again calls it too. The main window may have gone, so `kit.windows.main()` can be `null`. |
 | `quit()` | What Quit does, in place of `app.quit()`, such as asking first. |
 | `kit.tray.show()` | Go to the tray with no window closed, for a launch that only does some work. It shows no notification. The app quits at once if `count` is 0 and `stays()` isn't true, so start the work first. |

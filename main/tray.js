@@ -114,6 +114,8 @@ function createTray({ options, name, main, reopen, log }) {
     let asked = false;
     // Whether the main window closed because the app was quitting, and none has been made since.
     let closedByQuit = false;
+    // Whether closing() has been asked about that one.
+    let heard = false;
 
     const status = () => checkStatus(options.status());
 
@@ -209,9 +211,14 @@ function createTray({ options, name, main, reopen, log }) {
      */
     function keepWork() {
         if (!closedByQuit || icon || main()) return;
+        if (!heard) {
+            heard = true;
+            // The quit didn't ask it as the window closed. There's no window left for its false to keep open.
+            options.closing?.();
+            // It may have quit again, which may go ahead, or made a window. Asked once, or the two could go round for ever.
+            if (quitting() || icon || main()) return;
+        }
         closedByQuit = false;
-        // The quit didn't ask it as the window closed. There's no window left for its false to keep open.
-        options.closing?.();
         const now = status();
         if (now.count === 0) return;
         enter(now);
@@ -255,6 +262,7 @@ function createTray({ options, name, main, reopen, log }) {
         }));
         win.on("closed", () => {
             closedByQuit = byQuit !== null && !byQuit.defaultPrevented;
+            heard = false;
             // Its page may have taken a while to let it go, and something else stopped the quit meanwhile. At once: if
             // it was the last window, the app is about to quit unless its icon shows.
             if (!quitting()) keepWork();

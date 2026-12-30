@@ -402,6 +402,42 @@ test("work goes on in the tray when the quit closed the main window before somet
         assert.equal(question.kit.tray.showing, false);
     });
 
+    await t.test("closing() that quits again: no icon if that goes ahead, and the tray if it's stopped too", async () => {
+        for (const stay of [false, true]) {
+            let heard = 0;
+            const running = await app({ closing: () => {
+                heard++;
+                running.beforeQuit();
+                if (stay) other.webContents.emit("will-prevent-unload", preventable());
+                else {
+                    other.closeNow();
+                    running.electron.app.emit("will-quit", preventable());
+                }
+                return false;
+            } });
+            const other = askOther(running, { stay: true, meanwhile: () => running.win.isDestroyed() || running.win.closeNow() });
+            await settled();
+            await settled();
+            assert.equal(heard, 1);
+            assert.equal(running.kit.tray.showing, stay);
+            assert.deepEqual([running.trays.length, running.notifications.length], stay ? [1, 1] : [0, 0]);
+        }
+    });
+
+    await t.test("the main window's page asked too and was let go", async () => {
+        const { win, kit, electron, beforeQuit } = await app();
+        const other = new electron.BrowserWindow({ show: false });
+        beforeQuit();
+        win.emit("close", preventable());
+        win.webContents.emit("will-prevent-unload", Object.assign(preventable(), { defaultPrevented: true }));
+        await settled();
+        win.removeAllListeners("close");
+        win.closeNow();
+        other.webContents.emit("will-prevent-unload", preventable());
+        await settled();
+        assert.equal(kit.tray.showing, true);
+    });
+
     await t.test("a main window that refused the quit itself, and goes later some other way", async () => {
         for (const refuse of [
             (win) => win.webContents.emit("will-prevent-unload", preventable()),
