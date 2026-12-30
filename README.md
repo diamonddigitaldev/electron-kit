@@ -8,7 +8,7 @@
 <div align="center">
 
 ![license](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square)
-![version](https://img.shields.io/badge/version-0.1.0--beta.16-brightgreen?style=flat-square)
+![version](https://img.shields.io/badge/version-0.1.0--beta.17-brightgreen?style=flat-square)
 ![electron](https://img.shields.io/badge/Electron-44+-blue?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)
 
@@ -40,10 +40,10 @@ It's in early development, so its versions are betas for now.
 ## Installation
 
 ```bash
-npm install @diamonddigitaldev/electron-kit@next
+npm install @diamonddigitaldev/electron-kit@beta
 ```
 
-Betas are published under npm's `next` tag. Electron 44 or newer, `electron-store` 12, Bootstrap 5.3 and
+Betas are published under npm's `beta` tag. Electron 44 or newer, `electron-store` 12, Bootstrap 5.3 and
 Material Icons are peer dependencies. So is `electron-updater`, for an app that updates itself. Each app
 installs its own.
 

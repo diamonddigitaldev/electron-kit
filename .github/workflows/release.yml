@@ -3,8 +3,9 @@ name: Release
 # Publishing a GitHub release runs it. It checks the release against the
 # version in package.json, its branch and npm, runs every test as CI does, then
 # stages the package on npm with provenance. Nothing is on npm until it's
-# approved there, with two-factor authentication. Pre-releases are tagged next,
-# finished releases latest.
+# approved there, with two-factor authentication. It's staged with one tag:
+# latest for a finished release, and beta or alpha for a pre-release. The others
+# are moved by hand once it's approved (.github/scripts/npm-tags.mjs).
 #
 # Its dry run does all of that but stage: it runs npm's dry run of the package,
 # which lists every file it would publish. It runs by hand
@@ -45,7 +46,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.release.outputs.tag }}
-      prerelease: ${{ steps.release.outputs.prerelease }}
       on-npm: ${{ steps.npm.outputs.on-npm }}
     steps:
       - &checkout
@@ -89,9 +89,9 @@ jobs:
           esac
 
       # The tag must be the version itself, and the release a pre-release exactly
-      # when the version has a pre-release part, so a pre-release can never become
-      # latest. A published release gives its own tag and flag. With nothing
-      # given, the dry run checks the release package.json's version would make.
+      # when the version has a pre-release part, so neither can go out as the
+      # other. A published release gives its own tag and flag. With nothing given,
+      # the dry run checks the release package.json's version would make.
       - name: Check the version against the release
         id: release
         env:
@@ -116,7 +116,6 @@ jobs:
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
       # npm never takes a version twice, so a version it already has can't be
       # released. Read with no credentials. A release stops here, before
@@ -147,6 +146,13 @@ jobs:
               ;;
           esac
 
+      # A version that would move its tag back is refused here, not after every
+      # test has run.
+      - name: Work out its npm tag
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: node .github/scripts/npm-tags.mjs stage-tag "$TAG"
+
   # Every test, exactly as CI runs them, on Ubuntu and Windows. The house rules
   # need the PRIVATE_REPO_NAMES secret, so the secrets go with it.
   tests:
@@ -156,9 +162,8 @@ jobs:
     secrets: inherit
 
   # The package, as a dry run: npm lists what it would publish, and publishes
-  # nothing. A finished release is tagged latest, and a pre-release next. The
-  # job asks for no ID token: given one, npm swaps it for a publish token, even
-  # in a dry run.
+  # nothing. The job asks for no ID token: given one, npm swaps it for a publish
+  # token, even in a dry run.
   npm:
     name: npm package (not published)
     if: github.event_name != 'release'
@@ -193,11 +198,12 @@ jobs:
       # checks against the registry, so the package is still listed.
       - name: Publish, as a dry run
         env:
-          PRERELEASE: ${{ needs.versions.outputs.prerelease }}
+          TAG: ${{ needs.versions.outputs.tag }}
           ON_NPM: ${{ needs.versions.outputs.on-npm }}
         run: |
-          tag=latest
-          if [ "$PRERELEASE" = true ]; then tag=next; fi
+          tag=$(node .github/scripts/npm-tags.mjs stage-tag "$TAG")
+          echo "Once it's published as $tag, these would move the other tags:"
+          node .github/scripts/npm-tags.mjs after "$TAG"
           force=()
           if [ "$ON_NPM" = true ]; then force=(--force); fi
           npm publish --dry-run --provenance --access public --tag "$tag" "${force[@]}"
@@ -226,12 +232,19 @@ jobs:
       - name: Stage the package
         env:
           TAG: ${{ needs.versions.outputs.tag }}
-          PRERELEASE: ${{ needs.versions.outputs.prerelease }}
         run: |
-          dist_tag=latest
-          if [ "$PRERELEASE" = true ]; then dist_tag=next; fi
+          dist_tag=$(node .github/scripts/npm-tags.mjs stage-tag "$TAG")
+          commands=$(node .github/scripts/npm-tags.mjs after "$TAG")
           npm stage publish --provenance --access public --tag "$dist_tag"
           {
             echo "@diamonddigitaldev/electron-kit $TAG is staged on npm, to be tagged $dist_tag, and isn't published yet."
             echo "Approve it with two-factor authentication on npmjs.com (the package's Staged Packages tab), or with npm stage approve."
+            if [ -n "$commands" ]; then
+              echo
+              echo "Then move its other tags:"
+              echo
+              echo '```'
+              echo "$commands"
+              echo '```'
+            fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
