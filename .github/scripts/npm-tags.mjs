@@ -17,7 +17,7 @@
 //
 // check also fails when a published release isn't on npm. It only names one under
 // a day old, which may still be waiting to be approved there, and one that a newer
-// version has replaced. A version on npm that isn't a published release takes no tag.
+// release has replaced. A version on npm that isn't a published release takes no tag.
 //
 // It reads npm and GitHub with no credentials (GH_TOKEN only raises GitHub's rate
 // limit), and changes nothing.
@@ -82,8 +82,9 @@ export const onlyReleased = (versions, releases) => versions.filter((v) => relea
 
 /**
  * The published releases that aren't on npm. One under a day old may still be
- * waiting to be approved there. One that's older than its own kind's tag was
- * replaced: it can't be staged again, and approving it would move the tag back.
+ * waiting to be approved there. One with a newer release of its own kind, or a
+ * finished one, was replaced, even if that isn't on npm yet either: approving
+ * both could move the tag back.
  * @param {{ version: string, at: number }[]} releases Each release, and when it was published
  * @param {string[]} versions Every version on npm
  * @param {number} now
@@ -91,10 +92,11 @@ export const onlyReleased = (versions, releases) => versions.filter((v) => relea
  */
 export function notOnNpm(releases, versions, now) {
     const found = { missing: [], waiting: [], replaced: [] };
+    const all = [...versions, ...releases.map((r) => r.version)];
     for (const { version, at } of releases) {
         if (versions.includes(version)) continue;
         const tag = kindOf(version);
-        const kind = npmTags([...versions, version])[tag] !== version ? "replaced" : now - at < DAY ? "waiting" : "missing";
+        const kind = npmTags(all)[tag] !== version ? "replaced" : now - at < DAY ? "waiting" : "missing";
         found[kind].push(version);
     }
     return found;
@@ -122,7 +124,10 @@ async function readReleases() {
     const releases = [];
     for (let page = 1; ; page++) {
         const response = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-        if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${REPO}'s releases.`);
+        if (!response.ok) {
+            const hint = !token && [403, 429].includes(response.status) ? " If that's its hourly limit, set GH_TOKEN." : "";
+            throw new Error(`GitHub answered ${response.status} for ${REPO}'s releases.${hint}`);
+        }
         const some = await response.json();
         releases.push(...some);
         if (some.length < 100) break;
@@ -145,7 +150,7 @@ export async function check() {
     for (const version of missing) console.log(`${version} is released, but isn't on npm. If it's staged, approve it on npmjs.com.`);
     for (const { problem, command } of wrong) console.log(`${problem}\n    ${command}`);
     for (const version of waiting) console.log(`${version} was released under a day ago, and isn't on npm yet.`);
-    for (const version of replaced) console.log(`${version} never reached npm, and a newer version has. If it's still staged, reject it.`);
+    for (const version of replaced) console.log(`${version} isn't on npm, and a newer release has replaced it. If it's still staged, reject it.`);
     if (wrong.length === 0) console.log(`Every tag is right: ${Object.entries(tags).map(([tag, v]) => `${tag} ${v}`).join(", ")}.`);
     return wrong.length === 0 && missing.length === 0;
 }

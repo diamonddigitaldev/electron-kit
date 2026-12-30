@@ -150,6 +150,7 @@ jobs:
       # test has run.
       - name: Work out its npm tag
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
         run: node .github/scripts/npm-tags.mjs stage-tag "$TAG"
 
@@ -198,6 +199,7 @@ jobs:
       # checks against the registry, so the package is still listed.
       - name: Publish, as a dry run
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.versions.outputs.tag }}
           ON_NPM: ${{ needs.versions.outputs.on-npm }}
         run: |
@@ -231,6 +233,7 @@ jobs:
 
       - name: Stage the package
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.versions.outputs.tag }}
         run: |
           dist_tag=$(node .github/scripts/npm-tags.mjs stage-tag "$TAG")

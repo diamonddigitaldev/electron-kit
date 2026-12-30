@@ -102,14 +102,19 @@ test("a release must be on npm, a day after it's published at the latest", async
     const { notOnNpm } = await script();
     const now = Date.parse("2026-12-30T12:00:00Z");
     const hours = (n) => now - n * 60 * 60 * 1000;
+    const DAY = 24 * 60 * 60 * 1000;
     const releases = [{ version: "1.0.0", at: hours(900) }, { version: "1.0.1", at: hours(25) }, { version: "1.0.2", at: hours(23) }];
-    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now), { missing: ["1.0.1"], waiting: ["1.0.2"], replaced: [] });
+    assert.deepEqual(notOnNpm(releases.slice(0, 2), ["1.0.0"], now), { missing: ["1.0.1"], waiting: [], replaced: [] });
+    // Both staged, and neither approved: only the newer one should be.
+    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now), { missing: [], waiting: ["1.0.2"], replaced: ["1.0.1"] });
+    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now + DAY), { missing: ["1.0.2"], waiting: [], replaced: ["1.0.1"] });
     assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.1", "1.0.2"], now), { missing: [], waiting: [], replaced: [] });
     // Rejected, as a newer one was approved in its place.
     assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.2"], now), { missing: [], waiting: [], replaced: ["1.0.1"] });
     // A newer alpha doesn't replace a beta.
     const beta = [{ version: "1.1.0-beta.1", at: hours(48) }];
     assert.deepEqual(notOnNpm(beta, ["1.0.0", "1.2.0-alpha.1"], now).missing, ["1.1.0-beta.1"]);
+    assert.deepEqual(notOnNpm([...beta, { version: "1.2.0-alpha.1", at: hours(48) }], ["1.0.0"], now).missing, ["1.1.0-beta.1", "1.2.0-alpha.1"]);
 });
 
 test("the whole check reads npm and GitHub, and stops when it can't", async (t) => {
