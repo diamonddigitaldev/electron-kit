@@ -266,6 +266,18 @@ test("a long title is cut off, and the badge and the chevron stay in the card", 
     await expect(main.locator("#overview-view .kit-settings-card-title")).toHaveCSS("text-overflow", "ellipsis");
 });
 
+test("an icon button in an input group under the settings is as tall as the group, and square", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildCard(main);
+    const boxes = await main.evaluate(() => ["input-group-sm", "input-group-lg"].map((size) => {
+        const footer = document.querySelector(".kit-settings-card-footer");
+        footer.innerHTML = `<div class="input-group ${size}"><input class="form-control" aria-label="Name"><button type="button" class="btn btn-secondary kit-icon-button" aria-label="Copy"><span class="material-icons-round" aria-hidden="true">content_copy</span></button></div>`;
+        const { width, height } = footer.querySelector("button").getBoundingClientRect();
+        return { square: Math.abs(width - height) < 0.5, asTall: height === footer.firstChild.getBoundingClientRect().height };
+    }));
+    expect(boxes).toEqual([{ square: true, asTall: true }, { square: true, asTall: true }]);
+});
+
 for (const scale of [1, 1.25, 1.5, 1.75]) {
     test.describe(`its buttons at ${scale * 100}% scaling`, () => {
         test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
