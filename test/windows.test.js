@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const path = require("path");
 const { secureWebPreferences, iconPath, onAScreen, SAVE_BOUNDS_DELAY_MS } = require("../main/windows");
 const { filePathsFromArgv, FILES_BATCH_MS } = require("../main/instance");
-const { loadMain, APP_PATH } = require("./helpers/main");
+const { loadMain, appPage, APP_PATH } = require("./helpers/main");
 
 const PAGE = path.join(APP_PATH, "src", "index.html");
 const MAIN_OPTIONS = { page: PAGE, size: { width: 1100, height: 780 }, min: { width: 880, height: 600 }, title: "Kit Demo" };
@@ -207,6 +207,56 @@ test("a second launch writes no log, so the first's debug.log stays whole, and n
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
+});
+
+// -- Full screen ------------------------------------------------------------------------------
+
+/** Ask a window channel as a window's own page would. */
+const ask = ({ handlers, electron }, channel, win, ...args) => handlers.get(channel)({
+    sender: Object.assign(win.webContents, { session: electron.session.defaultSession }),
+    senderFrame: { url: appPage() },
+}, ...args);
+
+test("a main window made with fullScreen goes full screen for its page, which hears each change, the menu bar hidden meanwhile", { skip: process.platform === "darwin" }, async () => {
+    const loaded = await started();
+    const win = loaded.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: true });
+    assert.equal(ask(loaded, "window:get-full-screen", win), false);
+    ask(loaded, "window:set-full-screen", win, true);
+    assert.equal(ask(loaded, "window:get-full-screen", win), true);
+    assert.equal(win.state.menuBar, false);
+    // Said again, as when the page's own full screen starts inside it: it's one change.
+    win.emit("enter-full-screen");
+    ask(loaded, "window:set-full-screen", win, false);
+    assert.equal(win.state.menuBar, true);
+    // The system's own, not the page's.
+    win.setFullScreen(true);
+    assert.deepEqual(win.webContents.sent, [true, false, true].map((on) => ({ channel: "window:full-screen", args: [on] })));
+
+    // An app that had hidden its menu bar itself keeps it hidden.
+    win.setFullScreen(false);
+    win.state.menuBar = false;
+    win.setFullScreen(true);
+    win.setFullScreen(false);
+    assert.equal(win.state.menuBar, false);
+
+    assert.throws(() => ask(loaded, "window:set-full-screen", win, "yes"), /true or false/);
+    assert.throws(() => loaded.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: "yes" }), /fullScreen must be true or false/);
+});
+
+test("without fullScreen, or from another window, the page is refused, and the kit leaves full screen to Electron", async () => {
+    const loaded = await started();
+    const win = loaded.kit.windows.createMain(MAIN_OPTIONS);
+    assert.throws(() => ask(loaded, "window:set-full-screen", win, true), /can't go full screen/);
+    win.setFullScreen(true);
+    assert.equal(win.state.menuBar, true);
+    assert.deepEqual(win.webContents.sent, []);
+    assert.equal(ask(loaded, "window:get-full-screen", win), false);
+
+    const able = await started();
+    able.kit.windows.createMain({ ...MAIN_OPTIONS, fullScreen: true });
+    const other = new able.electron.BrowserWindow({});
+    assert.throws(() => ask(able, "window:set-full-screen", other, true), /can't go full screen/);
+    assert.equal(able.kit.windows.main().isFullScreen(), false);
 });
 
 // -- Files ---------------------------------------------------------------------------------

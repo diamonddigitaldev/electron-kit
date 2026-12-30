@@ -27,10 +27,13 @@ const CH = {
     UPDATE_DOWNLOAD: "update:download",
     UPDATE_INSTALL: "update:install",
     UPDATE_GET_STATUS: "update:get-status",
+    WINDOW_GET_FULL_SCREEN: "window:get-full-screen",
+    WINDOW_SET_FULL_SCREEN: "window:set-full-screen",
     THEME_CHANGED: "theme:changed",
     VIEW_SHOW: "view:show",
     UPDATE_STATUS: "update:status",
     FILES_OPENED: "files:opened",
+    WINDOW_FULL_SCREEN: "window:full-screen",
 };
 
 /**
@@ -74,6 +77,11 @@ contextBridge.exposeInMainWorld("kitAPI", {
     // string[]: the files the app was asked to open (argv, a second launch, open-file, its menu), 500 ms at a time.
     // With files.firstAtOnce, a second argument too: { more }, true for files opened together with the last ones.
     onFilesOpened: (callback) => listen(CH.FILES_OPENED, (_event, paths, how) => (how === undefined ? callback(paths) : callback(paths, how))),
+    // Full screen, for a main window made with fullScreen: true. mountShell() uses all three.
+    isFullScreen: () => ipcRenderer.invoke(CH.WINDOW_GET_FULL_SCREEN),
+    setFullScreen: (on) => ipcRenderer.invoke(CH.WINDOW_SET_FULL_SCREEN, on),
+    // true or false, each time the window goes full screen or leaves it, whoever asked.
+    onFullScreenChanged: (callback) => on(CH.WINDOW_FULL_SCREEN, callback),
     // A dropped File's path on disk ("" for one that isn't a file on disk, or isn't a File at all, which
     // webUtils throws on: one odd item mustn't lose the whole drop). One File at a time: a FileList can't
     // cross the bridge. kit.ui.dropZone() uses it.

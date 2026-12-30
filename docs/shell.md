@@ -1,6 +1,6 @@
 # The Shell, Settings and Credits
 
-`kit.ui.mountShell()`: the nav rail, the header, the bottom bar, and the Settings view with its Update and Credits tabs.
+`kit.ui.mountShell()`: the nav rail, the header, the dock, full screen, the bottom bar, and the Settings view with its Update and Credits tabs.
 
 [All the docs](README.md)
 
@@ -27,7 +27,7 @@ shell.showView("convert");                             // or shell.showSettings(
 ```
 .app-frame                    the whole window
 ├── nav#nav-rail.nav-rail     the app's sections, then Settings, then Collapse
-└── .app-shell[data-view]     the header, then main.app-content, holding each view
+└── .app-shell[data-view]     the header, then main.app-content, holding each view, then the dock if there is one
 ```
 
 - One view shows at a time. The active rail item has `.active` and `aria-current="page"`, and is drawn in
@@ -40,6 +40,59 @@ shell.showView("convert");                             // or shell.showSettings(
 - The toolbar is for the app's sections, so it's hidden on Settings (still taking its room, so the header
   doesn't move), and out of the Tab order there.
 - The shared markup is built with `createElement` and `textContent`, never HTML strings.
+
+## The Dock
+
+With `dock`, the shell puts an element of the app's under every view, Settings included, such as a player's
+controls:
+
+```js
+const shell = kit.ui.mountShell({
+    // …the shell's other options, as above
+    dock: document.getElementById("controls"),
+});
+```
+
+- **The kit draws the box:** a card in Bootstrap's tertiary background, its edges in line with the header's and the
+  content's. What's in it is the app's, and it's as tall as that needs. The view has the rest of the height.
+- **Hide it with `hidden`** (`controls.hidden = true`), and it takes no room. That beats any `display` the app gives it.
+- The app gives it a role and a name, such as `role="region"` and `aria-label="Player Controls"`.
+- Without `dock`, nothing about the frame changes.
+
+## Full Screen
+
+An app that shows a picture or a video can fill the screen with it. Its window is made for it, in main:
+
+```js
+kit.windows.createMain({ /* … */ fullScreen: true });
+```
+
+Then the page asks for it, and hears when it changes:
+
+```js
+const shell = kit.ui.mountShell({
+    // …the shell's other options, as above
+    onFullScreenChange: (on) => drawFullScreenButton(on),
+});
+button.addEventListener("click", () => shell.setFullScreen(!shell.fullScreen));
+```
+
+- **The frame hides** its rail, its header, the bottom bar and the window's menu bar. The view fills the screen to its
+  edges, and the dock floats over it, see-through black in both themes. They all come back as they were.
+- **It follows the window,** whoever asked: the page, the system, or a menu item with Electron's `togglefullscreen`
+  role. `onFullScreenChange` hears each change once the frame has made it, and `shell.fullScreen` says how it is now.
+- **Escape leaves it.** A menu or a prompt that's open takes the key first. So can the app: call
+  `event.preventDefault()` on the `keydown`.
+- The menu's items keep their keys. One that shows a view, such as Settings, leaves full screen, as there's no rail
+  there to go back by.
+- **Hiding the dock while nobody's moving the mouse is the app's own,** with `hidden`. Show it again when something in
+  it takes the focus.
+- The frame has the class `kit-full-screen` meanwhile, for the app's own styles, such as squaring the picture's
+  corners: `.kit-full-screen .picture { border-radius: 0; }`.
+
+> [!NOTE]
+> `shell.setFullScreen()` rejects in a window that wasn't made with `fullScreen: true`. That window can still go full
+> screen the system's way, and its frame stays as it is.
 
 ## The Bottom Bar
 

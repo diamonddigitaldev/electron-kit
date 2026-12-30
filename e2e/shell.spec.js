@@ -150,7 +150,7 @@ test("Settings has tabs across the top: the app's own, then Update, then Credits
 });
 
 
-test("the menu is the house menu, with the demo's own item, Settings on CmdOrCtrl+, no Credits, and Developer Tools only unpackaged", async ({ demo }) => {
+test("the menu is the house menu, with the demo's own items, Settings on CmdOrCtrl+, no Credits, and Developer Tools only unpackaged", async ({ demo }) => {
     await demo.mainWindow();
     const packaged = await demo.app.evaluate(({ app }) => app.isPackaged);
     expect(await appMenu(demo)).toEqual([{
@@ -158,6 +158,8 @@ test("the menu is the house menu, with the demo's own item, Settings on CmdOrCtr
         submenu: [
             { label: "Open Isolated Window", accelerator: "CmdOrCtrl+Shift+N" },
             { label: "Start Sample Work" },
+            { label: "Show Sample Player" },
+            { label: "Full Screen", accelerator: "F11", role: "togglefullscreen" },
             { label: "—" },
             { id: "kit-settings", label: "Settings", accelerator: "CmdOrCtrl+," },
             { id: "kit-check-for-updates", label: "Check for Updates" },

@@ -31,6 +31,9 @@ const BRIDGE = {
     onShowView: { on: PUSH.VIEW_SHOW },
     // Its second value, { more }, comes only with files.firstAtOnce.
     onFilesOpened: { on: PUSH.FILES_OPENED, how: true },
+    isFullScreen: { invoke: INVOKE.WINDOW_GET_FULL_SCREEN },
+    setFullScreen: { invoke: INVOKE.WINDOW_SET_FULL_SCREEN, args: [true] },
+    onFullScreenChanged: { on: PUSH.WINDOW_FULL_SCREEN },
     // Asks no channel: Electron's webUtils answers it in the renderer.
     getPathForFile: { local: true },
 };

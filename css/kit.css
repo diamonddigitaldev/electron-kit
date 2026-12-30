@@ -477,7 +477,8 @@ textarea,
        .app-frame                    flex row, the whole window
        ├── nav#nav-rail.nav-rail     the app's sections, then Settings, then Collapse
        └── .app-shell[data-view]     the column: the header, then main.app-content,
-                                     holding each view
+                                     holding each view, then .app-dock if the
+                                     app has one
 
    The rail sits outside the padded column so it reaches the window's edge. */
 .app-frame {
@@ -528,6 +529,25 @@ textarea,
 /* A view that isn't showing. !important, so it never competes with the
    app's own d-none inside a view, and each view keeps its state while hidden. */
 .kit-view-hidden {
+    display: none !important;
+}
+
+/* -- The dock -------------------------------------------------------------------
+   kit.ui.mountShell({ dock }): the app's own element under every view, such as
+   a player's controls. A card in the column, so its edges are the header's and
+   the content's, as tall as what the app puts in it. The app hides it with
+   hidden, whatever display it gives it. */
+.app-dock {
+    position: relative;
+    flex: none;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--radius-card);
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
+}
+
+.app-dock[hidden] {
     display: none !important;
 }
 
@@ -639,6 +659,46 @@ textarea,
 
 .kit-statusbar-close .material-icons-round {
     font-size: 18px;
+}
+
+/* -- Full screen ----------------------------------------------------------------
+   The frame has .kit-full-screen while the window is full screen
+   (kit.windows.createMain({ fullScreen: true })). The rail, the header and the
+   bottom bar are hidden, the view fills the screen to its edges, and the dock
+   floats over it, as far in as the column's padding. It's see-through black in
+   both themes, over a picture that could be any colour: the kit puts it in the
+   dark theme meanwhile, and its quieter text is lighter than that theme's, to
+   stay at 4.5:1 with white behind it. */
+.app-frame.kit-full-screen {
+    height: 100vh;
+}
+
+.kit-full-screen > .nav-rail,
+.kit-full-screen > .app-shell > .app-header,
+.kit-full-screen + .kit-statusbar {
+    display: none;
+}
+
+.kit-full-screen > .app-shell {
+    padding: 0;
+}
+
+.kit-full-screen > .app-shell > .app-content {
+    padding: 0;
+    margin: 0;
+}
+
+.kit-full-screen > .app-shell > .app-dock {
+    --bs-body-color: #fff;
+    --bs-secondary-color: #ddd;
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    left: 1.25rem;
+    z-index: 1030;
+    border-color: rgba(255, 255, 255, 0.2);
+    background-color: rgba(0, 0, 0, 0.667);
+    backdrop-filter: blur(8px);
 }
 
 /* -- Nav rail --------------------------------------------------------------- */

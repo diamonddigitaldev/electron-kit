@@ -17,6 +17,9 @@ The channels the kit's preload answers, and `kit.ipc.handle()` for an app's own,
 | `update:check` | the page asks | `checkForUpdates()`: checks now, and resolves with the state once the check is done |
 | `update:download` | the page asks | `downloadUpdate()`: downloads the update found, and resolves with the state once it's downloaded or has failed |
 | `update:install` | the page asks | `installUpdate()`: installs the update downloaded now (the app quits, and the new version starts); with none downloaded, does nothing and resolves with the state |
+| `window:get-full-screen` | the page asks | `isFullScreen()`: whether the main window is full screen, if it was made with `fullScreen: true` ([Full Screen](shell.md#full-screen)) |
+| `window:set-full-screen` | the page asks | `setFullScreen(on)`: goes full screen, or leaves it; refused if the window wasn't made for it |
+| `window:full-screen` | the kit pushes | `onFullScreenChanged(callback)`: `true` or `false` each time it changes, whoever asked; `mountShell()` listens for it |
 | `update:status` | the kit pushes | `onUpdateStatus(callback)`: the updater's state, on each change; to the app's own windows only |
 | `theme:changed` | the kit pushes | `onThemeChanged(callback)`: `"dark"` or `"light"` on each change of the OS theme; returns a function that stops listening |
 | `view:show` | the kit pushes | `onShowView(callback)`: `{ view, tab }` when the menu asks for a view; `mountShell()` listens for it |

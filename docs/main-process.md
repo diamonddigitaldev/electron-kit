@@ -28,6 +28,8 @@ kit.windows.createMain({
   screen (a monitor unplugged) is dropped, and the window is centred. A maximised, minimised or full-screen
   window keeps its last normal bounds.
 - **One main window:** asked for again while it's open, it's restored, shown and focused.
+- **`fullScreen: true`** lets its page go full screen, and hides the menu bar meanwhile
+  ([Full Screen](shell.md#full-screen)).
 - `kit.windows.main()` is the main window, or `null`.
 - The app quits when its last window closes, bar on macOS, where an app stays until it's quit and its main
   window is made again when it's activated with none. An app with work to finish can go on in

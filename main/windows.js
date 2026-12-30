@@ -15,13 +15,19 @@
 //   window is centred instead;
 // - its icon picked for the platform from one name: name.ico on Windows,
 //   name.icns on macOS, name.png on Linux;
-// - one main window: asked again while it's open, it's shown and focused.
+// - one main window: asked again while it's open, it's shown and focused;
+// - with fullScreen: true, full screen for its page: the page asks for it and
+//   hears each change, whoever made it (the page, a menu item, the system),
+//   and the menu bar is hidden meanwhile. The page's frame hides the rest
+//   (kit.js). Without it, full screen is Electron's own, and the kit does
+//   nothing about it.
 //
 // start() quits the app when its last window closes (bar macOS, where an app
 // stays until it's quit), and on macOS makes the main window again when the
 // app is activated with none.
 
 const { BrowserWindow, screen } = require("electron");
+const { PUSH } = require("./channels");
 
 /** How long after the last resize or move the bounds are saved. */
 const SAVE_BOUNDS_DELAY_MS = 500;
@@ -72,13 +78,38 @@ function checkMain(options) {
     const fail = (message) => {
         throw new Error(`kit.windows.createMain(): ${message}`);
     };
-    const { page, size, min, icon, title } = options ?? {};
+    const { page, size, min, icon, title, fullScreen } = options ?? {};
     if (typeof page !== "string" || page === "") fail("page must be the path of the window's HTML file.");
     const isSize = (value) => value && Number.isInteger(value.width) && Number.isInteger(value.height) && value.width > 0 && value.height > 0;
     if (!isSize(size)) fail("size must be { width, height }, the window's size the first time.");
     if (min !== undefined && !isSize(min)) fail("min must be { width, height }, the smallest it can be made.");
     if (icon !== undefined && (typeof icon !== "string" || icon === "")) fail("icon must be the icon's path without its extension.");
     if (title !== undefined && (typeof title !== "string" || title === "")) fail("title must be the app's name.");
+    if (fullScreen !== undefined && typeof fullScreen !== "boolean") fail("fullScreen must be true or false.");
+}
+
+/**
+ * Tell a window's page each time it goes full screen or leaves it, and hide
+ * its menu bar meanwhile (macOS hides its own). The change is followed, not
+ * the request: a window manager can refuse one.
+ * @param {Electron.BrowserWindow} win
+ */
+function followFullScreen(win) {
+    const hasMenuBar = process.platform !== "darwin";
+    let full = false;
+    let menuBarShown = true;
+    const changed = (on) => {
+        // Said twice (a page's own full screen inside the window's), it would forget the menu bar was there.
+        if (on === full || win.isDestroyed()) return;
+        full = on;
+        if (hasMenuBar) {
+            if (on) menuBarShown = win.isMenuBarVisible();
+            win.setMenuBarVisibility(on ? false : menuBarShown);
+        }
+        win.webContents.send(PUSH.WINDOW_FULL_SCREEN, on);
+    };
+    win.on("enter-full-screen", () => changed(true));
+    win.on("leave-full-screen", () => changed(false));
 }
 
 /**
@@ -101,10 +132,12 @@ function createWindows({ bounds, devTools = true, onMainCreated = () => {} }) {
      *   icon?: string,
      *   webPreferences?: Electron.WebPreferences,
      *   show?: boolean,
+     *   fullScreen?: boolean,
      * }} options
      *   page: the HTML file. size: its size the first time. min: the least it
      *   can be made. icon: the icon's path without its extension.
      *   webPreferences: the app's own (its preload), over the house's.
+     *   fullScreen: its page can go full screen, and the frame follows.
      * @returns {Electron.BrowserWindow}
      */
     function createMain(options) {
@@ -132,6 +165,7 @@ function createWindows({ bounds, devTools = true, onMainCreated = () => {} }) {
             webPreferences,
         });
         main = win;
+        if (options.fullScreen) followFullScreen(win);
 
         // A debounced save, so a drag doesn't write the file at every step.
         let timer = null;
@@ -157,8 +191,19 @@ function createWindows({ bounds, devTools = true, onMainCreated = () => {} }) {
         return win;
     }
 
+    /** Whether a page is the main window's, and that window was made with fullScreen: true. */
+    const canGoFullScreen = (contents) => Boolean(main && !main.isDestroyed() && main.webContents === contents && lastOptions.fullScreen);
+
     return {
         createMain,
+        /** Whether the window of the page that asks is full screen, as the kit follows it. */
+        isFullScreen: (contents) => canGoFullScreen(contents) && main.isFullScreen(),
+        /** Ask for full screen, or to leave it, for the page that asks. */
+        setFullScreen(contents, on) {
+            if (!canGoFullScreen(contents)) throw new Error("This window can't go full screen: it wasn't made with kit.windows.createMain({ fullScreen: true }).");
+            if (typeof on !== "boolean") throw new Error("Full screen is true or false.");
+            main.setFullScreen(on);
+        },
         /** The main window, or null when there's none. */
         main: () => (main && !main.isDestroyed() ? main : null),
         /** Make the main window again, as it was last made (macOS's activate). */

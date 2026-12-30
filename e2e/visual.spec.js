@@ -5,7 +5,7 @@
 // the images are taken on a Windows CI runner, so they show Segoe UI as most
 // people see it, and Linux runs every other test without them.
 //
-// Twenty-five states, each a whole window:
+// Twenty-seven states, each a whole window:
 // - Settings > Update with an update waiting (and the dot), downloading, ready
 //   to install, restarting (Restart Now busy), checking (Check for Updates
 //   busy), and after a check that failed;
@@ -30,11 +30,15 @@
 //   with its item focused by keyboard, and with its panel open;
 // - a form (kit.ui.dialog()), the demo's Advanced Options over the Queue,
 //   its first field focused; and a wide one, Choose a Frame, its slider
-//   focused by keyboard, with a toast over it.
-// All twenty-five in the demo's accent, in the light and dark themes. The
+//   focused by keyboard, with a toast over it;
+// - the sample player, in place of the demo's page: the dock
+//   (kit.ui.mountShell({ dock })) under its picture, Play focused by keyboard;
+//   and full screen, the dock floating over the picture.
+// All twenty-seven in the demo's accent, in the light and dark themes. The
 // seven that show the most accent (the rail, Controls toggled, the Queue at
 // rest and selected, the bar and its panel, the form) again in each of the
-// three apps' accents (test/fixtures/accents/), in both themes. 92 images.
+// three apps' accents (test/fixtures/accents/), in both themes; the player's
+// two in Diamond Media Player's. 100 images.
 //
 // So that an image only changes when the look does: the window's page is
 // 760 x 600 at a scale factor of 1, drawn without the GPU; motion is reduced, so every transition ends
@@ -77,6 +81,11 @@ async function tab(page, count) {
 /** Nothing focused: a click leaves its button focused, though without a ring. */
 const blur = (page) => page.evaluate(() => document.activeElement?.blur());
 
+/** Lay an app's accent over the demo's, in the page as it's loaded now. */
+async function useAccent(main, accent) {
+    if (accent) await main.addStyleTag({ content: fs.readFileSync(path.join(__dirname, "..", "test", "fixtures", "accents", `${accent}.css`), "utf8") });
+}
+
 /**
  * The main window at a fixed size, with motion reduced, in the theme and
  * accent asked for. An app's accent is laid over the demo's, as the
@@ -88,7 +97,7 @@ async function openDemo(demo, theme, accent) {
     await win.evaluate((win, { width, height }) => win.setContentSize(width, height), { width: WIDTH, height: HEIGHT });
     await expect.poll(() => main.evaluate(() => [innerWidth, innerHeight])).toEqual([WIDTH, HEIGHT]);
     await main.emulateMedia({ reducedMotion: "reduce" });
-    if (accent) await main.addStyleTag({ content: fs.readFileSync(path.join(__dirname, "..", "test", "fixtures", "accents", `${accent}.css`), "utf8") });
+    await useAccent(main, accent);
     await demo.useTheme(main, theme);
     return main;
 }
@@ -369,12 +378,34 @@ const STATES = {
         await main.evaluate(() => window.kit.ui.toast("Time copied.", { type: "success", timeout: 0 }));
         await expect(main.locator("dialog[open] .toast-note")).toBeVisible();
     },
+    "player": async (main, demo, accent) => {
+        // The sample player, in place of the demo's page: the dock under its picture, on the expanded rail, Play
+        // focused by keyboard.
+        await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Show Sample Player").click());
+        await main.waitForURL(/player\.html$/);
+        await expect(main.locator("body[data-ready=true]")).toBeAttached();
+        await useAccent(main, accent);
+        const expand = main.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Expand", exact: true });
+        if (await expand.count()) await expand.click();
+        await main.getByRole("button", { name: "Previous" }).focus();
+        await tab(main, 1);
+        await expect(main.getByRole("button", { name: "Play", exact: true })).toBeFocused();
+    },
+    "player-full-screen": async (main, demo) => {
+        // Told it's full screen, as the main process would, so the window keeps the size of every other image.
+        await demo.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send("window:full-screen", true));
+        await expect(main.locator(".app-header")).toBeHidden();
+        await blur(main);
+    },
 };
 
 /** Which states each accent is pictured in. */
 const PLAN = [
     [null, Object.keys(STATES)],
-    ...APP_ACCENTS.map((accent) => [accent, ["controls-toggled", "rail-expanded", "cards", "cards-selected", "status-bar", "status-bar-panel", "form-dialog"]]),
+    ...APP_ACCENTS.map((accent) => [accent, [
+        "controls-toggled", "rail-expanded", "cards", "cards-selected", "status-bar", "status-bar-panel", "form-dialog",
+        ...(accent === "media-player" ? ["player", "player-full-screen"] : []),
+    ]]),
 ];
 
 for (const [accent, states] of PLAN) {
@@ -383,7 +414,7 @@ for (const [accent, states] of PLAN) {
             const main = await openDemo(demo, theme, accent);
             for (const state of states) {
                 await test.step(state, async () => {
-                    await STATES[state](main, demo);
+                    await STATES[state](main, demo, accent);
                     await looksLike(main, `${accent ?? "demo"}-${theme}-${state}`, { pushed: state in UPDATE_STATES });
                 });
             }

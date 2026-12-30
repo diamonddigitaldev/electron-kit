@@ -229,6 +229,8 @@ function start(config = {}) {
     ipc.handle(INVOKE.UPDATE_CHECK, () => updates.check());
     ipc.handle(INVOKE.UPDATE_DOWNLOAD, () => updates.download());
     ipc.handle(INVOKE.UPDATE_INSTALL, () => updates.install());
+    ipc.handle(INVOKE.WINDOW_GET_FULL_SCREEN, (event) => windows.isFullScreen(event.sender));
+    ipc.handle(INVOKE.WINDOW_SET_FULL_SCREEN, (event, on) => windows.setFullScreen(event.sender, on));
 
     // On Linux, Electron's spell checker downloads its dictionaries from
     // Google's servers as each session starts, which tells them the user's
