@@ -36,17 +36,13 @@ const SCROLLERS = {
         });
         return main.locator(".settings-panes");
     },
-    // The Queue's list box, its cards taller than it: it scrolls as it is, once "a section" is its usual height again.
-    "a list box": async (main) => {
-        await main.getByRole("button", { name: "Queue", exact: true }).click();
-        await main.locator(".app-content > .zz-filler").evaluate((el) => el.remove());
-        return main.locator("#queue-box");
-    },
     // The Queue's card grid, held to a height, as an app's list of transfers is.
     "a card grid": async (main) => {
         await main.getByRole("button", { name: "Queue", exact: true }).click();
         const grid = main.locator("#queue");
         await expect(grid).toHaveClass(/kit-card-grid/);
+        // "a section" is its usual height again, so the box round the grid shows all of it.
+        await main.locator(".app-content > .zz-filler").evaluate((el) => el.remove());
         await grid.evaluate((el) => Object.assign(el.style, { maxHeight: "200px", overflowY: "auto" }));
         return grid;
     },
@@ -141,11 +137,9 @@ for (const theme of ["light", "dark"]) {
             // What the page computes: the standard properties left alone (Chromium ignores ::-webkit-scrollbar
             // wherever either is set), and the kit's bar, 14px each way (the thumb's 6px and the 8px gap), its
             // track not drawn, its thumb the theme's text colour at half.
-            // A list box's bar has no gap of its own: the box's padding is the gap.
-            const gap = name === "a list box" ? 0 : 8;
             const bar = await computedBar(scroller);
             expect(bar.standard, name).toEqual(["auto", "auto"]);
-            expect([bar.width, bar.height, bar.track, bar.thickness], name).toEqual([`${gap + 6}px`, `${gap + 6}px`, "rgba(0, 0, 0, 0)", gap + 6]);
+            expect([bar.width, bar.height, bar.track, bar.thickness], name).toEqual(["14px", "14px", "rgba(0, 0, 0, 0)", 14]);
             const text = parseColor(bar.text);
             expect(parseColor(bar.thumb), name).toEqual({ r: text.r, g: text.g, b: text.b, a: 0.5 });
             const page = bar.layers.reverse().reduce((below, layer) => over(layer, below), { r: 255, g: 255, b: 255, a: 1 });
@@ -163,7 +157,7 @@ for (const theme of ["light", "dark"]) {
             expect(end, `${name}: the thumb is drawn`).toBeGreaterThanOrEqual(8);
             expect(marked.slice(end).includes(true), `${name}: nothing is drawn under the thumb`).toBe(false);
             // Across the bar: the gap, where the page shows, then the thumb to the scroller's edge.
-            expect(row.map((pixel) => !same(pixel, track)), `${name}: ${gap}px of gap, then the 6px thumb`).toEqual([...Array(gap).fill(false), ...Array(6).fill(true)]);
+            expect(row.map((pixel) => !same(pixel, track)), `${name}: 8px of gap, then the 6px thumb`).toEqual([...Array(8).fill(false), ...Array(6).fill(true)]);
             const drawn = contrastRatio(column[Math.floor(end / 2)], track);
             seen[name] = [Math.round(computed * 100) / 100, Math.round(drawn * 100) / 100];
 
@@ -175,6 +169,49 @@ for (const theme of ["light", "dark"]) {
         expect(Object.keys(seen)).toEqual(Object.keys(SCROLLERS));
         const short = Object.entries(seen).filter(([, ratios]) => ratios.some((ratio) => ratio < 3));
         expect(short, JSON.stringify(seen)).toEqual([]);
+    });
+}
+
+for (const scale of [1, 1.25, 1.5, 1.75]) {
+    test.describe(`a list box at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("its thumb is clear of its border at the side, and of its corners at both ends of the scroll", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await main.getByRole("button", { name: "Queue", exact: true }).click();
+            const box = main.locator("#queue-box");
+            // Only the thumb is red.
+            await box.evaluate((el) => { el.style.setProperty("--scrollbar-thumb", "#f00"); el.style.borderColor = "#00f"; });
+            await main.mouse.move(0, 0);
+            const red = async () => {
+                const png = await box.screenshot({ animations: "disabled" });
+                return main.evaluate(async (bytes) => {
+                    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]), { colorSpaceConversion: "none" });
+                    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+                    context.drawImage(image, 0, 0);
+                    // The bar's part of the box: nothing in the cards counts.
+                    const from = image.width - Math.round(14 * devicePixelRatio);
+                    const { data, width } = context.getImageData(from, 0, image.width - from, image.height);
+                    const at = [];
+                    for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60) at.push([(i / 4) % width, Math.floor(i / 4 / width)]);
+                    const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+                    const px = (n) => n / devicePixelRatio;
+                    return { left: px(Math.min(...xs)), right: px(width - 1 - Math.max(...xs)), width: px(Math.max(...xs) - Math.min(...xs) + 1), top: px(Math.min(...ys)), bottom: px(image.height - 1 - Math.max(...ys)) };
+                }, [...png]);
+            };
+            const scroll = (part) => box.evaluate((el, part) => { el.scrollTop = part * (el.scrollHeight - el.clientHeight); }, part);
+            await scroll(0);
+            const start = await red();
+            await scroll(1);
+            const end = await red();
+            // 4px and the border's 1px, give or take the rounding to screen pixels.
+            for (const [name, clear] of Object.entries({ "at the side": start.right, "at the top": start.top, "at the bottom": end.bottom })) {
+                expect(Math.abs(clear - 5), `${name}: ${clear}px`).toBeLessThanOrEqual(1.01);
+            }
+            expect(Math.abs(start.width - 6), `${start.width}px wide`).toBeLessThanOrEqual(1);
+            expect(end.top).toBeGreaterThan(start.top + 20);
+        });
     });
 }
 

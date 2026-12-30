@@ -78,7 +78,7 @@ An 8px gap (`--scrollbar-gap`) keeps the thumb clear of the content: to the left
 horizontal one. It's part of the bar, so every scroller has it with no padding of its own, and only while it
 scrolls. The bar takes 14px in all. A scroller's own padding adds to it: the app's sections and the Settings tabs
 have 4px, so their cards sit 12px from the thumb. A list box (`.kit-list-box`) has 12px of its own, so its bar has no
-gap.
+gap there. Its thumb is 4px clear of the box's border instead, at its side and at both ends, and follows its corners.
 
 In a Windows contrast theme, the thumb is the theme's own text colour.
 

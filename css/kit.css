@@ -2192,12 +2192,23 @@ fieldset:disabled .btn.kit-menu-toggle {
     border: 1px solid var(--bs-border-color);
     border-radius: var(--radius-card);
     transition: background-color var(--dur-state) var(--ease-state);
-    /* The padding is the gap beside its own scrollbar. What's in it keeps the usual one. */
-    --scrollbar-gap: 0px;
 }
 
-.kit-list-box > * {
-    --scrollbar-gap: 8px;
+/* Its own scrollbar, not those of what's in it. The thumb is 4px clear of the
+   border at its side and at both ends of the scroll, so its round ends follow
+   the box's corners and the dashed line isn't over it. The box's padding is
+   the gap on the other side. */
+.kit-list-box::-webkit-scrollbar {
+    width: calc(var(--scrollbar-width) + 4px);
+}
+
+.kit-list-box::-webkit-scrollbar-track {
+    margin-block: 4px;
+}
+
+.kit-list-box::-webkit-scrollbar-thumb:vertical {
+    border-width: 0 4px 0 0;
+    border-radius: var(--round) calc(4px + var(--round)) calc(4px + var(--round)) var(--round) / var(--round);
 }
 
 /* Lit while files are dragged over it, or over the area it's in: the drop

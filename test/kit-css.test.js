@@ -98,18 +98,14 @@ test("kit.css has the house tokens, in :root, with their values", () => {
     assert.deepEqual(Object.keys(root).sort(), Object.keys(TOKENS).sort(), "kit.css's :root holds the tokens and nothing else");
 });
 
-test("each token is set once, outside reduced motion, but for the scrollbar's thumb in a toast's list and its gap in a list box", () => {
+test("each token is set once, outside reduced motion, but for the scrollbar's thumb in a toast's list", () => {
     for (const name of [...Object.keys(TOKENS), ...Object.keys(THEME_TOKENS)]) {
-        const set = KIT_RULES.filter((r) => ![".toast-detail", ".kit-list-box", ".kit-list-box > *"].includes(r.selector) && Object.hasOwn(r.declarations, name));
+        const set = KIT_RULES.filter((r) => r.selector !== ".toast-detail" && Object.hasOwn(r.declarations, name));
         assert.equal(set.length, 1, name);
     }
     // The list sits on the toast's fill, so its thumb is the toast's text colour.
     const list = Object.entries(rule(".toast-detail")).filter(([name]) => name.startsWith("--"));
     assert.deepEqual(list, [["--scrollbar-thumb", "color-mix(in srgb, currentColor 75%, transparent)"], ["--scrollbar-thumb-hover", "currentColor"]]);
-    // A list box's padding is the gap beside its own bar; what's in it has the usual gap.
-    const tokens = (selector) => Object.entries(rule(selector)).filter(([name]) => name.startsWith("--"));
-    assert.deepEqual(tokens(".kit-list-box"), [["--scrollbar-gap", "0px"]]);
-    assert.deepEqual(tokens(".kit-list-box > *"), [["--scrollbar-gap", TOKENS["--scrollbar-gap"]]]);
 });
 
 test("kit.css leaves the accent to the app: it sets none of the accent's eight values", () => {
@@ -412,6 +408,15 @@ test("every scrollbar keeps a gap on its content's side, inside the bar, and its
         "border-top-width": "var(--scrollbar-gap)",
         "border-radius": "var(--round) / var(--round-gap) var(--round-gap) var(--round) var(--round)",
     });
+});
+
+test("a list box's thumb is as clear of the border at its side as at its ends, and concentric with the box's corners", () => {
+    const [, inset] = /^calc\(var\(--scrollbar-width\) \+ (\d+)px\)$/.exec(rule(".kit-list-box::-webkit-scrollbar").width);
+    assert.equal(rule(".kit-list-box::-webkit-scrollbar-track")["margin-block"], `${inset}px`);
+    assert.equal(rule(".kit-list-box::-webkit-scrollbar-thumb:vertical")["border-width"], `0 ${inset}px 0 0`);
+    // The corner's radius inside the 1px border, less the space, is the thumb's own.
+    assert.equal(rule(".kit-list-box")["border-radius"], "var(--radius-card)");
+    assert.equal(parseFloat(TOKENS["--radius-card"]) - 1 - inset, parseFloat(TOKENS["--scrollbar-width"]) / 2);
 });
 
 test("under forced colours the scrollbar's thumb keeps its gap clear, in the contrast theme's text colour, hovered too", () => {
