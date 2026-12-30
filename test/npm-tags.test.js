@@ -93,6 +93,9 @@ test("a tag that no release gives is wrong", async () => {
     assert.deepEqual(wrongTags({ latest: "1.0.0", beta: "1.0.0", alpha: "1.0.0", stable: "1.0.0" }, ["1.0.0"]), [
         { problem: "stable is 1.0.0, and should be gone.", command: `npm dist-tag rm ${KIT} stable` },
     ]);
+    // A release's own commands leave it alone.
+    const { commandsAfter } = await script();
+    assert.deepEqual(commandsAfter("1.0.1", { latest: "1.0.0", beta: "1.0.1", alpha: "1.0.1", v0: "0.9.0" }, ["0.9.0", "1.0.0"]), []);
 });
 
 test("a release must be on npm, a day after it's published at the latest", async () => {
@@ -100,8 +103,13 @@ test("a release must be on npm, a day after it's published at the latest", async
     const now = Date.parse("2026-12-30T12:00:00Z");
     const hours = (n) => now - n * 60 * 60 * 1000;
     const releases = [{ version: "1.0.0", at: hours(900) }, { version: "1.0.1", at: hours(25) }, { version: "1.0.2", at: hours(23) }];
-    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now), { missing: ["1.0.1"], waiting: ["1.0.2"] });
-    assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.1", "1.0.2"], now), { missing: [], waiting: [] });
+    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now), { missing: ["1.0.1"], waiting: ["1.0.2"], replaced: [] });
+    assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.1", "1.0.2"], now), { missing: [], waiting: [], replaced: [] });
+    // Rejected, as a newer one was approved in its place.
+    assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.2"], now), { missing: [], waiting: [], replaced: ["1.0.1"] });
+    // A newer alpha doesn't replace a beta.
+    const beta = [{ version: "1.1.0-beta.1", at: hours(48) }];
+    assert.deepEqual(notOnNpm(beta, ["1.0.0", "1.2.0-alpha.1"], now).missing, ["1.1.0-beta.1"]);
 });
 
 test("the whole check reads npm and GitHub, and stops when it can't", async (t) => {
@@ -121,6 +129,9 @@ test("the whole check reads npm and GitHub, and stops when it can't", async (t) 
     assert.equal(await run(), true);
     assert.deepEqual(lines, ["Every tag is right: latest 1.0.0, beta 1.0.0, alpha 1.0.0."]);
     assert.equal(await run({ tags: { ...right, next: "1.0.0" } }), false);
+    // A version put on npm by mistake takes no tag, though npm publish gives it latest.
+    assert.equal(await run({ npm: { body: { versions: { "1.0.0": {}, "9.0.0": {} }, "dist-tags": { ...right, latest: "9.0.0" } } } }), false);
+    assert.match(lines.at(-1), /^latest is 9\.0\.0, and should be 1\.0\.0\./);
     assert.equal(await run({ released: ["1.0.0", "1.0.1"] }), false);
     assert.match(lines.at(-2), /^1\.0\.1 is released, but isn't on npm\./);
     await assert.rejects(run({ github: { status: 403, body: {} } }), /GitHub answered 403/);

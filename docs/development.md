@@ -43,7 +43,7 @@ lists every file the package would hold.
 A version is staged with one of them: `latest` for a finished release, `beta` for a beta, and `alpha` for any
 other pre-release. The run stops if that tag is already on a newer version, such as for a fix to an old line.
 Once it's approved, move the others with the commands in the run's summary. Then check them all, which prints
-the command for any that's wrong. It also fails if a release never reached npm:
+the command for any that's wrong. It also fails if a release never reached npm and nothing newer has replaced it, or if npm has any other tag:
 
 ```bash
 node .github/scripts/npm-tags.mjs check

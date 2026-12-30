@@ -15,8 +15,9 @@
 //   node .github/scripts/npm-tags.mjs after <version>       the commands to run once it's approved
 //   node .github/scripts/npm-tags.mjs check                 fails when a tag on npm is wrong
 //
-// check also fails when a published release isn't on npm. One under a day old may
-// still be waiting to be approved there, so it's only named.
+// check also fails when a published release isn't on npm. It only names one under
+// a day old, which may still be waiting to be approved there, and one that a newer
+// version has replaced. A version on npm that isn't a published release takes no tag.
 //
 // It reads npm and GitHub with no credentials (GH_TOKEN only raises GitHub's rate
 // limit), and changes nothing.
@@ -44,6 +45,9 @@ export function npmTags(versions) {
     return { latest: finished ?? alpha, beta: newest(all.filter(isForBeta)), alpha, next: finished ? null : alpha };
 }
 
+/** The tag for a version's own kind. */
+const kindOf = (version) => (!isPrerelease(version) ? "latest" : isForBeta(version) ? "beta" : "alpha");
+
 /**
  * The one tag to stage a version with: its own kind's.
  * @param {string} version
@@ -51,7 +55,7 @@ export function npmTags(versions) {
  */
 export function stageTag(version, published) {
     if (!parse(version)) throw new Error(`"${version}" isn't a version.`);
-    const tag = !isPrerelease(version) ? "latest" : isForBeta(version) ? "beta" : "alpha";
+    const tag = kindOf(version);
     const target = npmTags([...published, version])[tag];
     if (target !== version) throw new Error(`${version} can't be staged: npm needs a tag for it, and ${tag} belongs to ${target}, which is newer.`);
     return tag;
@@ -73,24 +77,35 @@ export function wrongTags(tags, versions) {
     }));
 }
 
+/** The versions that are published releases. */
+export const onlyReleased = (versions, releases) => versions.filter((v) => releases.some((r) => r.version === v));
+
 /**
  * The published releases that aren't on npm. One under a day old may still be
- * waiting to be approved there.
+ * waiting to be approved there. One that's older than its own kind's tag was
+ * replaced: it can't be staged again, and approving it would move the tag back.
  * @param {{ version: string, at: number }[]} releases Each release, and when it was published
  * @param {string[]} versions Every version on npm
  * @param {number} now
- * @returns {{ missing: string[], waiting: string[] }}
+ * @returns {{ missing: string[], waiting: string[], replaced: string[] }}
  */
 export function notOnNpm(releases, versions, now) {
-    const absent = releases.filter(({ version }) => !versions.includes(version));
-    const isNew = ({ at }) => now - at < DAY;
-    return { missing: absent.filter((r) => !isNew(r)).map((r) => r.version), waiting: absent.filter(isNew).map((r) => r.version) };
+    const found = { missing: [], waiting: [], replaced: [] };
+    for (const { version, at } of releases) {
+        if (versions.includes(version)) continue;
+        const tag = kindOf(version);
+        const kind = npmTags([...versions, version])[tag] !== version ? "replaced" : now - at < DAY ? "waiting" : "missing";
+        found[kind].push(version);
+    }
+    return found;
 }
 
 /** The commands that are left once a version has been staged, approved and published with its own tag. */
 export function commandsAfter(version, tags, published) {
     const versions = [...new Set([...published, version])];
-    return wrongTags({ ...tags, [stageTag(version, published)]: version }, versions).map(({ command }) => command);
+    // Only the kit's own tags: check names any other, and a release never removes one.
+    const own = Object.fromEntries(Object.entries(tags).filter(([tag]) => tag in npmTags([])));
+    return wrongTags({ ...own, [stageTag(version, published)]: version }, versions).map(({ command }) => command);
 }
 
 async function readNpm() {
@@ -124,22 +139,28 @@ async function readReleases() {
  */
 export async function check() {
     const [{ versions, tags }, releases] = await Promise.all([readNpm(), readReleases()]);
-    const wrong = wrongTags(tags, versions);
-    const { missing, waiting } = notOnNpm(releases, versions, Date.now());
+    const published = onlyReleased(versions, releases);
+    const wrong = wrongTags(tags, published);
+    const { missing, waiting, replaced } = notOnNpm(releases, published, Date.now());
     for (const version of missing) console.log(`${version} is released, but isn't on npm. If it's staged, approve it on npmjs.com.`);
     for (const { problem, command } of wrong) console.log(`${problem}\n    ${command}`);
     for (const version of waiting) console.log(`${version} was released under a day ago, and isn't on npm yet.`);
+    for (const version of replaced) console.log(`${version} never reached npm, and a newer version has. If it's still staged, reject it.`);
     if (wrong.length === 0) console.log(`Every tag is right: ${Object.entries(tags).map(([tag, v]) => `${tag} ${v}`).join(", ")}.`);
     return wrong.length === 0 && missing.length === 0;
 }
 
+// Older versions of Node would skip what's below, and look like a pass.
+if (import.meta.main === undefined) throw new Error("npm-tags.mjs needs Node.js 24.2 or later.");
+
 if (import.meta.main) {
     const [command, wanted] = process.argv.slice(2);
     if (command === "stage-tag") {
-        console.log(stageTag(wanted, (await readNpm()).versions));
+        const [{ versions }, releases] = await Promise.all([readNpm(), readReleases()]);
+        console.log(stageTag(wanted, onlyReleased(versions, releases)));
     } else if (command === "after") {
-        const { versions, tags } = await readNpm();
-        console.log(commandsAfter(wanted, tags, versions).join("\n"));
+        const [{ versions, tags }, releases] = await Promise.all([readNpm(), readReleases()]);
+        console.log(commandsAfter(wanted, tags, onlyReleased(versions, releases)).join("\n"));
     } else if (command === "check") {
         process.exitCode = (await check()) ? 0 : 1;
     } else {
