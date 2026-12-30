@@ -332,10 +332,8 @@ function takeFiles() {
         icon: "upload_file",
         label: "Drag & Drop Files Here",
         onBrowse: () => picker.click(),
-        fill: true,
-        list: $("queue"),
     }).zone;
-    $("queue").before(queueZone);
+    $("queue-box").prepend(queueZone);
     $("queue-view").append(picker);
 }
 
@@ -367,7 +365,7 @@ function fillQueue() {
     });
     takeFiles();
     bar.element.classList.add("mb-2");
-    $("queue").before(bar.element);
+    $("queue-box").before(bar.element);
     // Delete is the app's key: it knows which cards can go.
     window.kit.keys.onKey((event) => {
         if (event.key === "Delete" && queue.selection.length > 0) {

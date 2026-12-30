@@ -98,14 +98,18 @@ test("kit.css has the house tokens, in :root, with their values", () => {
     assert.deepEqual(Object.keys(root).sort(), Object.keys(TOKENS).sort(), "kit.css's :root holds the tokens and nothing else");
 });
 
-test("each token is set once, outside reduced motion, but for the scrollbar's thumb in a toast's list", () => {
+test("each token is set once, outside reduced motion, but for the scrollbar's thumb in a toast's list and its gap in a list box", () => {
     for (const name of [...Object.keys(TOKENS), ...Object.keys(THEME_TOKENS)]) {
-        const set = KIT_RULES.filter((r) => r.selector !== ".toast-detail" && Object.hasOwn(r.declarations, name));
+        const set = KIT_RULES.filter((r) => ![".toast-detail", ".kit-list-box", ".kit-list-box > *"].includes(r.selector) && Object.hasOwn(r.declarations, name));
         assert.equal(set.length, 1, name);
     }
     // The list sits on the toast's fill, so its thumb is the toast's text colour.
     const list = Object.entries(rule(".toast-detail")).filter(([name]) => name.startsWith("--"));
     assert.deepEqual(list, [["--scrollbar-thumb", "color-mix(in srgb, currentColor 75%, transparent)"], ["--scrollbar-thumb-hover", "currentColor"]]);
+    // A list box's padding is the gap beside its own bar; what's in it has the usual gap.
+    const tokens = (selector) => Object.entries(rule(selector)).filter(([name]) => name.startsWith("--"));
+    assert.deepEqual(tokens(".kit-list-box"), [["--scrollbar-gap", "0px"]]);
+    assert.deepEqual(tokens(".kit-list-box > *"), [["--scrollbar-gap", TOKENS["--scrollbar-gap"]]]);
 });
 
 test("kit.css leaves the accent to the app: it sets none of the accent's eight values", () => {
@@ -276,7 +280,10 @@ test("every focus ring the kit draws is a solid ring in the accent's text shade,
     // the toast's semantic fill, where the accent's text shade isn't made to hold, so their ring is the toast's
     // own text colour, which is AA on the fill.
     const onFill = new Set([".toast-close:focus-visible, .toast-action:focus-visible, .toast-detail:focus-visible"]);
-    const rings = KIT_RULES.filter((r) => Object.hasOwn(r.declarations, "outline") && r.declarations.outline !== "none");
+    // Not a focus ring: a list box's line while files are dragged over it, dashed as the drop zone's border is.
+    const lit = ".kit-list-box.kit-drop-area.drag-over, .kit-drop-area.drag-over .kit-list-box";
+    assert.equal(rule(lit).outline, `2px dashed ${rule(".kit-drop-area.drag-over .kit-drop-zone")["border-color"]}`);
+    const rings = KIT_RULES.filter((r) => Object.hasOwn(r.declarations, "outline") && !["none", "0"].includes(r.declarations.outline) && r.selector !== lit);
     assert.ok(rings.length >= 3);
     for (const { selector, declarations } of rings) {
         assert.equal(declarations.outline, onFill.has(selector) ? "var(--focus-ring-width) solid currentColor" : ring, selector);
@@ -290,7 +297,7 @@ test("every focus ring the kit draws is a solid ring in the accent's text shade,
     // Nothing that can take focus goes without a ring, but a bar item's panel itself: it takes the focus as it opens,
     // so a screen reader reads its name, and Tab goes on to its controls, which have theirs; and a settings card's
     // chevron, whose ring is round the header bar it presses.
-    assert.deepEqual(KIT_RULES.filter((r) => r.declarations.outline === "none" || r.declarations.outline === "0").map((r) => r.selector), [".kit-statusbar-panel:focus", ".kit-settings-card-toggle:focus-visible"]);
+    assert.deepEqual(KIT_RULES.filter((r) => r.declarations.outline === "none" || r.declarations.outline === "0").map((r) => r.selector), [".kit-statusbar-panel:focus", ".kit-settings-card-toggle:focus-visible", ".kit-list-box:has(> .kit-drop-zone:not([hidden]))"]);
     assert.equal(rule(".kit-settings-card-head:has(> .kit-settings-card-toggle:focus-visible)").outline, ring);
 });
 

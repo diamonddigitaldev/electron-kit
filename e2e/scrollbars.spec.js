@@ -16,9 +16,9 @@ test.use({ demoSwitches: ["--force-device-scale-factor=1"] });
 
 /** A scroller of each kind the kit draws, reached and made to scroll. */
 const SCROLLERS = {
-    // A section, the Queue, its cards taller than the window: it scrolls as it is.
+    // A section, Controls, made taller than the window.
     "a section": async (main) => {
-        await main.getByRole("button", { name: "Queue", exact: true }).click();
+        await main.getByRole("button", { name: "Controls", exact: true }).click();
         const section = main.locator(".app-content");
         await section.evaluate((el) => {
             el.querySelector(".zz-filler")?.remove();
@@ -35,6 +35,12 @@ const SCROLLERS = {
             pane.append(Object.assign(document.createElement("div"), { className: "zz-filler", style: "height: 2000px" }));
         });
         return main.locator(".settings-panes");
+    },
+    // The Queue's list box, its cards taller than it: it scrolls as it is, once "a section" is its usual height again.
+    "a list box": async (main) => {
+        await main.getByRole("button", { name: "Queue", exact: true }).click();
+        await main.locator(".app-content > .zz-filler").evaluate((el) => el.remove());
+        return main.locator("#queue-box");
     },
     // The Queue's card grid, held to a height, as an app's list of transfers is.
     "a card grid": async (main) => {
@@ -135,9 +141,11 @@ for (const theme of ["light", "dark"]) {
             // What the page computes: the standard properties left alone (Chromium ignores ::-webkit-scrollbar
             // wherever either is set), and the kit's bar, 14px each way (the thumb's 6px and the 8px gap), its
             // track not drawn, its thumb the theme's text colour at half.
+            // A list box's bar has no gap of its own: the box's padding is the gap.
+            const gap = name === "a list box" ? 0 : 8;
             const bar = await computedBar(scroller);
             expect(bar.standard, name).toEqual(["auto", "auto"]);
-            expect([bar.width, bar.height, bar.track, bar.thickness], name).toEqual(["14px", "14px", "rgba(0, 0, 0, 0)", 14]);
+            expect([bar.width, bar.height, bar.track, bar.thickness], name).toEqual([`${gap + 6}px`, `${gap + 6}px`, "rgba(0, 0, 0, 0)", gap + 6]);
             const text = parseColor(bar.text);
             expect(parseColor(bar.thumb), name).toEqual({ r: text.r, g: text.g, b: text.b, a: 0.5 });
             const page = bar.layers.reverse().reduce((below, layer) => over(layer, below), { r: 255, g: 255, b: 255, a: 1 });
@@ -155,7 +163,7 @@ for (const theme of ["light", "dark"]) {
             expect(end, `${name}: the thumb is drawn`).toBeGreaterThanOrEqual(8);
             expect(marked.slice(end).includes(true), `${name}: nothing is drawn under the thumb`).toBe(false);
             // Across the bar: the gap, where the page shows, then the thumb to the scroller's edge.
-            expect(row.map((pixel) => !same(pixel, track)), `${name}: 8px of gap, then the 6px thumb`).toEqual([...Array(8).fill(false), ...Array(6).fill(true)]);
+            expect(row.map((pixel) => !same(pixel, track)), `${name}: ${gap}px of gap, then the 6px thumb`).toEqual([...Array(gap).fill(false), ...Array(6).fill(true)]);
             const drawn = contrastRatio(column[Math.floor(end / 2)], track);
             seen[name] = [Math.round(computed * 100) / 100, Math.round(drawn * 100) / 100];
 

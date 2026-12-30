@@ -2168,6 +2168,67 @@ fieldset:disabled .btn.kit-menu-toggle {
     margin-left: auto;
 }
 
+/* -- The list box ----------------------------------------------------------------
+   .kit-list-box, on an app's own element: the box a section's files are in,
+   cards or rows. It takes the height the rest of the section leaves and
+   scrolls inside, so what's above and below it stays put. The section it's
+   straight inside fills the view, as a column. In a window too short for a few
+   lines of it, the view scrolls. */
+.app-content > :has(> .kit-list-box) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    /* As tall as the view, not as what's in the box. */
+    height: 0;
+    min-height: min-content;
+}
+
+.kit-list-box {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 7rem;
+    padding: 0.75rem;
+    overflow: hidden auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--radius-card);
+    transition: background-color var(--dur-state) var(--ease-state);
+    /* The padding is the gap beside its own scrollbar. What's in it keeps the usual one. */
+    --scrollbar-gap: 0px;
+}
+
+.kit-list-box > * {
+    --scrollbar-gap: 8px;
+}
+
+/* Lit while files are dragged over it, or over the area it's in: the drop
+   zone's dashed line and wash. The line is an outline over the border, which
+   keeps its place, so nothing in the box moves. */
+.kit-list-box.kit-drop-area.drag-over,
+.kit-drop-area.drag-over .kit-list-box {
+    border-color: transparent;
+    outline: 2px dashed rgba(var(--accent-rgb), var(--wash-active-border));
+    outline-offset: -2px;
+    background-color: rgba(var(--accent-rgb), var(--wash-active-fill));
+}
+
+/* Empty, with the drop zone straight inside it: the zone is the box. */
+.kit-list-box:has(> .kit-drop-zone:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background-color: transparent;
+}
+
+.kit-list-box > .kit-drop-zone {
+    flex: 1 0 auto;
+    width: 100%;
+    min-height: 0;
+    padding: 1rem;
+    border-radius: inherit;
+}
+
 /* -- Dropping files -------------------------------------------------------------
    kit.ui.dropZone(): the dashed box for when there's nothing there yet, at
    most 520px wide, lit with the accent's washes while it's hovered (not over
@@ -2197,45 +2258,6 @@ fieldset:disabled .btn.kit-menu-toggle {
 
 .kit-drop-zone[hidden] {
     display: none;
-}
-
-/* fill: the box is the whole empty view. Straight inside its area, the area is
-   as tall as the view and the box takes what the rest leaves; inside anything
-   else, that has to be a flex box as big. It asks for no height of its own
-   past its contents, so it fits the smallest window. */
-.kit-drop-area.kit-drop-fills {
-    flex-grow: 1;
-}
-
-.kit-drop-area.kit-drop-fills:has(> .kit-drop-zone:not([hidden])) {
-    display: flex;
-    flex-direction: column;
-}
-
-.kit-drop-zone.kit-drop-fill {
-    flex: 1 0 auto;
-    align-self: stretch;
-    width: 100%;
-    min-height: 0;
-    padding: 1rem;
-}
-
-/* With files in the view the box is gone, and while more are dragged over it
-   the same dashed edge is drawn round the part of the list that shows:
-   page/kit.js puts it there. It's 4px out from the cards, where .app-content
-   cuts them off, so none is ever drawn across it, and it's clear of the
-   scrollbar's thumb. Behind the list, so its wash is too. */
-.kit-drop-area.drag-over-list {
-    isolation: isolate;
-}
-
-.kit-drop-edge {
-    position: fixed;
-    z-index: -1;
-    border: 2px dashed rgba(var(--accent-rgb), var(--wash-active-border));
-    border-radius: var(--radius-zone);
-    background-color: rgba(var(--accent-rgb), var(--wash-active-fill));
-    pointer-events: none;
 }
 
 .kit-drop-area.drag-over .kit-drop-zone {

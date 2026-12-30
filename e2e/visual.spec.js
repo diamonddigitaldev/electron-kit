@@ -31,8 +31,8 @@
 // - a form (kit.ui.dialog()), the demo's Advanced Options over the Queue,
 //   its first field focused; and a wide one, Choose a Frame, its slider
 //   focused by keyboard, with a toast over it;
-// - the Queue with a file dragged over it, the dashed edge lit round its
-//   list, and empty, its drop zone the whole view;
+// - the Queue with a file dragged over it, the box round its cards
+//   lit, and empty, its drop zone in the box's place;
 // - the sample player, in place of the demo's page: the dock
 //   (kit.ui.mountShell({ dock })) under its picture, Play focused by keyboard;
 //   and full screen, the dock floating over the picture.
@@ -388,17 +388,17 @@ const STATES = {
         await expect(main.locator("dialog[open] .toast-note")).toBeVisible();
     },
     "queue-over": async (main) => {
-        // A file dragged over the Queue with its cards there: the dashed edge round the list.
+        // A file dragged over the Queue with its cards there: the box round them lit.
         await main.evaluate(() => document.querySelectorAll("dialog[open] .toast-note").forEach((note) => note.remove()));
         await main.keyboard.press("Escape");
         await expect(main.locator("dialog[open]")).toHaveCount(0);
         await main.locator("#queue").evaluate((queue) => { for (let node = queue; node; node = node.parentElement) node.scrollTop = 0; });
         await dragOverQueue(main, "dragenter");
-        await expect(main.locator("#queue-view")).toHaveClass(/drag-over-list/);
+        await expect(main.locator("#queue-view")).toHaveClass(/drag-over/);
         await blur(main);
     },
     "queue-empty": async (main, demo) => {
-        // Emptied from the menu: the drop zone fills the view.
+        // Emptied from the menu: the drop zone in the box's place.
         await dragOverQueue(main, "dragleave");
         await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
         await expect(main.locator("#queue-view .kit-drop-zone")).toBeVisible();
