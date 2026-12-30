@@ -18,8 +18,9 @@ npm run demo        # launch the demo app
 `demo/` is a small Electron app on the kit. It installs the kit as a packed copy, the way an app gets it
 from npm; `npm run demo` and `npm run test:e2e` refresh that copy first.
 
-GitHub Actions runs the unit tests and the Electron tests, unpackaged and against the packaged demo, on
-Ubuntu for every push and on Windows too for pull requests ([`ci.yml`](../.github/workflows/ci.yml)). It also
+GitHub Actions runs the unit tests and the Electron tests on Ubuntu for every push, and on Windows too for
+pull requests ([`ci.yml`](../.github/workflows/ci.yml)). The Electron tests run twice, each in its own job:
+unpackaged, and against the packaged demo. It also
 fails if the kit's version in `package.json`, `package-lock.json`, `demo/package-lock.json` and the badge at
 the top of the root README don't agree, so change them together.
 
@@ -83,8 +84,9 @@ skips on Linux. CI runs it on pull requests, unpackaged and against the packaged
 made on a Windows CI runner, never on a developer's machine, and a run never writes one unless asked.
 Without the GPU, a Windows machine draws exactly what the runner does, so the spec passes locally too.
 
-When a visual test fails in CI, the run uploads `visual-differences-<attempt>`, a workflow artifact
-kept 3 days. For each image that changed, it holds what was expected, what was drawn and the difference.
+When a visual test fails in CI, the run uploads `visual-differences-<attempt>`
+(`visual-differences-packaged-<attempt>` for the packaged demo), a workflow artifact kept 3 days. For each
+image that changed, it holds what was expected, what was drawn and the difference.
 
 When the look changes on purpose, or a state is added, update the baselines:
 
