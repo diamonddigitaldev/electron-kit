@@ -265,11 +265,12 @@ test("a quit that's held back, by the app, a window or its page, leaves closing 
             win.webContents.emit("will-prevent-unload", preventable());
         },
     };
-    for (const [name, holdBack] of Object.entries(ways)) {
-        await t.test(name, async () => {
+    // At once is before anything the kit left for later has run.
+    for (const [name, holdBack] of Object.entries(ways)) for (const when of ["later", "at once"]) {
+        await t.test(`${name}, closed ${when}`, async () => {
             const running = await app();
             holdBack(running);
-            await turn();
+            if (when === "later") await turn();
             running.win.closeNow();
             assert.equal(running.win.isDestroyed(), false, "the work would be lost");
             assert.equal(running.kit.tray.showing, true);

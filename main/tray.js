@@ -101,9 +101,12 @@ function createTray({ options, name, main, reopen, log }) {
     /** @type {Electron.Tray | null} */
     let icon = null;
     let told = false;
-    // From a before-quit nothing held back, until the app has gone or a window refuses to close.
-    let quitting = false;
-    let quits = 0;
+    // The last before-quit: whether the app, or a window that wouldn't close, has held it back, asked each time.
+    // The app's own listeners come after the kit's, so it isn't known as the event arrives, and a window can be
+    // closed right after it.
+    /** @type {(() => boolean)[] | null} */
+    let heldBack = null;
+    const quitting = () => heldBack !== null && !heldBack.some((held) => held());
     // The app was asked to quit since it went to the tray. One that held before-quit back to clean up isn't asked
     // again as its cancelled work ends.
     let asked = false;
@@ -190,7 +193,7 @@ function createTray({ options, name, main, reopen, log }) {
 
     /** A second launch found no main window: in the tray, or with work going on unseen, it opens one. */
     function launchedAgain() {
-        if (options && !quitting && (icon || status().count > 0)) open();
+        if (options && !quitting() && (icon || status().count > 0)) open();
     }
 
     const settleSoon = () => setImmediate(settle);
@@ -198,17 +201,18 @@ function createTray({ options, name, main, reopen, log }) {
     /** Any window, or its page, that stops itself closing has stopped the app quitting too. */
     function windowCreated(win) {
         const stillQuitting = (stopped) => {
-            const quit = quits;
+            const quit = heldBack;
+            quit.push(stopped);
             setImmediate(() => {
-                if (quit === quits && stopped()) quitting = asked = false;
+                if (quit === heldBack && stopped()) asked = false;
             });
         };
         win.on("close", (event) => {
-            if (quitting) stillQuitting(() => event.defaultPrevented);
+            if (quitting()) stillQuitting(() => event.defaultPrevented);
         });
         // For a page's beforeunload, preventDefault() lets the window close.
         win.webContents.on("will-prevent-unload", (event) => {
-            if (quitting) stillQuitting(() => !event.defaultPrevented);
+            if (quitting()) stillQuitting(() => !event.defaultPrevented);
         });
     }
 
@@ -216,7 +220,7 @@ function createTray({ options, name, main, reopen, log }) {
     function mainCreated(win) {
         if (!options) return;
         win.on("close", (event) => {
-            if (quitting) return;
+            if (quitting()) return;
             if (options.closing?.() === false) {
                 event.preventDefault();
                 return;
@@ -241,13 +245,8 @@ function createTray({ options, name, main, reopen, log }) {
     function listen() {
         if (!options) return;
         app.on("before-quit", (event) => {
-            const quit = ++quits;
-            quitting = true;
+            heldBack = [() => event.defaultPrevented];
             asked = true;
-            // The app's own listeners come after this one, and may hold it back.
-            setImmediate(() => {
-                if (quit === quits && event.defaultPrevented) quitting = false;
-            });
         });
         app.on("browser-window-created", (_event, win) => windowCreated(win));
         app.on("will-quit", leave);

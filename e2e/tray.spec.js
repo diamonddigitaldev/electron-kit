@@ -143,8 +143,9 @@ test("a quit the app holds back leaves the tray working; the next one quits", as
     await demo.app.evaluate(({ app }) => {
         app.once("before-quit", (event) => event.preventDefault());
         app.quit();
+        // At once, before anything the kit left for later has run.
+        globalThis.demoKit.windows.main().close();
     });
-    await closeWindow(demo);
     await expect.poll(() => facts(demo)).toMatchObject({ visible: false, showing: true });
     const exit = exitOf(demo);
     await clickItem(demo, "Quit").catch(() => {});
