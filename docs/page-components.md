@@ -258,15 +258,16 @@ actions.update({ runLabel: "Convert 2 Selected" });   // the primary action's wo
 - **`kit.ui.dropZone(area, options)`** takes files dropped anywhere in `area`. Each file's path comes from
   `kitAPI.getPathForFile()`, one `File` at a time (a `FileList` can't cross the bridge); a file that isn't on disk
   is left out, and `onPaths` is called only with paths. While files are over the area it has the class
-  `drag-over`, which stays on as they cross from one child to another. A list box lights then (below). A drop anywhere else in the page opens nothing, where the window would otherwise
-  navigate to the file. With `icon`, `label` and `onBrowse`, it also builds `zone`, the dashed box: the glyph,
+  `drag-over`, which stays on as they cross from one child to another. A list box lights then (below). A drop
+  anywhere else in the page opens nothing, where the window would otherwise navigate to the file. With `icon`, `label` and `onBrowse`, it also builds `zone`, the dashed box: the glyph,
   the label, "or" and a `Select Files` button. The whole box browses, bar its button, and it's lit while files are
   over the area. The app puts `zone` where it goes, and hides it with `zone.hidden` once there are files.
 - **`.kit-list-box`** is the box the section's files are in, cards or rows. Put it on your own element, straight in the
   section, with anything else above or below it. It takes the height that's left and scrolls inside, so the rest stays
   put. While files are dragged over it, or over the area it's in, its border is dashed in the accent, and nothing
   moves. With `zone` straight in it and showing, the zone takes its place. In a window too short for it, the whole
-  section scrolls. Inside a layout of your own, such as beside a side panel, make its parent a flex box.
+  section scrolls. Inside a layout of your own, such as beside a side panel, the section and each element down to the
+  box pass the height on: `display: flex; flex: 1 1 auto; min-height: 0`, as a column where things are stacked.
 
   ```html
   <div id="convert-view">

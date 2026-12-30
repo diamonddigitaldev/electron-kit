@@ -2222,10 +2222,12 @@ fieldset:disabled .btn.kit-menu-toggle {
     background-color: rgba(var(--accent-rgb), var(--wash-active-fill));
 }
 
-/* Empty, with the drop zone straight inside it: the zone is the box. */
+/* Empty, with the drop zone straight inside it: the zone is the box, and never
+   shorter than what's in it. */
 .kit-list-box:has(> .kit-drop-zone:not([hidden])) {
     display: flex;
     flex-direction: column;
+    min-height: min-content;
     padding: 0;
     border: 0;
     outline: 0;

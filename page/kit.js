@@ -1851,25 +1851,28 @@
         area.classList.add("kit-drop-area");
         /** What the files are over, in the area. */
         let over = null;
+        /**
+         * They've left what they were over. The next element's dragenter comes
+         * first and moves this to it, so it's only heard as they leave the
+         * area. On the element itself, not the area: one taken out of the page
+         * under the files is told, and nothing round it is.
+         */
+        const left = () => light(null);
+        const light = (target) => {
+            over?.removeEventListener("dragleave", left);
+            over = target;
+            over?.addEventListener("dragleave", left);
+            area.classList.toggle("drag-over", over !== null);
+        };
         const hasFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
         area.addEventListener("dragenter", (event) => {
             if (!hasFiles(event)) return;
             event.preventDefault();
-            over = event.target;
-            area.classList.add("drag-over");
-        });
-        area.addEventListener("dragleave", (event) => {
-            if (!hasFiles(event)) return;
-            // The next element's dragenter comes first, so only leaving the last one is leaving the area. Not counted
-            // in and out: an element taken out from under the files never says they left it.
-            if (event.target !== over) return;
-            over = null;
-            area.classList.remove("drag-over");
+            light(event.target);
         });
         area.addEventListener("drop", (event) => {
             event.preventDefault();
-            over = null;
-            area.classList.remove("drag-over");
+            light(null);
             // Read before anything is awaited: dataTransfer doesn't survive it.
             const paths = Array.from(event.dataTransfer?.files ?? [])
                 .map((file) => bridge()?.getPathForFile(file))

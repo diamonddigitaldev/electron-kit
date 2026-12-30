@@ -421,6 +421,31 @@ test("a list box leaves room for a bar under it; in a window too short for both,
     await win.evaluate((win) => { win.setMinimumSize(480, 300); win.setSize(480, 300); });
     await expect.poll(() => view.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     expect((await rect(main, "#queue-box")).height).toBeCloseTo(112, 0);
+
+    // Empty, the drop zone is whole, its button too, and the view scrolls to it.
+    await emptyQueue(demo, main);
+    expect(await main.locator("#queue-box").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect(await view.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    const [zone, button] = [await rect(main, "#queue-box > .kit-drop-zone"), await rect(main, "#queue-box .kit-drop-zone button")];
+    expect(button.bottom).toBeLessThan(zone.bottom);
+    expect(zone.bottom).toBeLessThanOrEqual((await rect(main, "#queue-box")).bottom + 0.5);
+});
+
+test("beside a side panel, a list box scrolls inside when each element down to it passes the height on, as the docs say", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await main.evaluate(() => {
+        const [view, box] = ["queue-view", "queue-box"].map((id) => document.getElementById(id));
+        const pass = "display: flex; flex: 1 1 auto; min-height: 0;";
+        view.style.cssText = `${pass} flex-direction: column`;
+        const row = Object.assign(document.createElement("div"), { id: "row", style: pass });
+        box.replaceWith(row);
+        row.append(box, Object.assign(document.createElement("aside"), { style: "flex: 0 0 60px" }));
+    });
+    await nextFrame(main);
+    expect(await main.locator(".app-content").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    expect(await main.locator("#queue-box").evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect((await rect(main, "#queue-box")).bottom).toBeCloseTo((await rect(main, ".app-content")).bottom - 4, 0);
 });
 
 for (const scale of [1, 1.25, 1.5]) {
@@ -493,6 +518,15 @@ test("a list box is lit no more once the files leave, though what they were over
     await fire("dragenter", "#queue .kit-card");
     await expect(area).toHaveClass(/drag-over/);
     await fire("dragleave", "#queue .kit-card");
+    await expect(area).not.toHaveClass(/drag-over/);
+    // Or they leave the window first, and only what's gone is told.
+    await fire("dragenter", "#queue .kit-card");
+    await expect(area).toHaveClass(/drag-over/);
+    await main.evaluate(() => {
+        const card = document.querySelector("#queue .kit-card");
+        card.remove();
+        card.dispatchEvent(new DragEvent("dragleave", { bubbles: true, dataTransfer: new DataTransfer() }));
+    });
     await expect(area).not.toHaveClass(/drag-over/);
 });
 
