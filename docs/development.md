@@ -30,10 +30,23 @@ Publishing a GitHub release runs [`release.yml`](../.github/workflows/release.ym
 the version in `package.json`, made from `master`, and a pre-release exactly when the version has a pre-release
 part (`0.1.0-beta.2`), and that version mustn't be on npm yet. It runs everything above on Ubuntu and Windows,
 then stages the package on npm with provenance, through npm's trusted publishing, so no npm token is kept in
-GitHub. Pre-releases are tagged `next`, finished releases `latest`. A staged version isn't on npm until a
-maintainer approves it there, with two-factor authentication. Run by hand
-(`gh workflow run release.yml --ref <branch>`), it's a dry run: npm's dry run of publishing, which lists every
-file the package would hold.
+GitHub. A staged version isn't on npm until a maintainer approves it there, with two-factor authentication.
+Run by hand (`gh workflow run release.yml --ref <branch>`), it's a dry run: npm's dry run of publishing, which
+lists every file the package would hold.
+
+| npm tag | Points to |
+|---|---|
+| `latest` | The newest finished release, or the newest version until there is one |
+| `beta` | The newest beta or finished release |
+| `alpha` | The newest version of any kind |
+
+A version is staged with one of them: `latest` for a finished release, `beta` or `alpha` for a pre-release.
+Once it's approved, move the others with the commands in the run's summary. Then check them all, which prints
+the command for any that's wrong:
+
+```bash
+node .github/scripts/npm-tags.mjs check
+```
 
 The first version, `0.1.0-beta.1`, was published by hand: npm only lets a trusted publisher be set up for a
 package that's already on npm.

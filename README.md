@@ -40,10 +40,10 @@ It's in early development, so its versions are betas for now.
 ## Installation
 
 ```bash
-npm install @diamonddigitaldev/electron-kit@next
+npm install @diamonddigitaldev/electron-kit@beta
 ```
 
-Betas are published under npm's `next` tag. Electron 44 or newer, `electron-store` 12, Bootstrap 5.3 and
+Betas are published under npm's `beta` tag. Electron 44 or newer, `electron-store` 12, Bootstrap 5.3 and
 Material Icons are peer dependencies. So is `electron-updater`, for an app that updates itself. Each app
 installs its own.
 
