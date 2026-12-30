@@ -44,6 +44,7 @@ function buildCard(page, change = {}) {
             else options[key] = value;
         }
         if (change.route === "from") options.route = { from: "MP4", control: select };
+        if (change.route === "menu") options.route = { label: "To", control: [select, window.kit.ui.menuButton({ label: "Link Access", choices: [{ value: "public", icon: "public", name: "Public" }], value: "public" }).element] };
         window.made = window.kit.ui.card(options);
         window.made.element.id = "made";
         window.made.element.style.maxWidth = "320px";
@@ -515,10 +516,10 @@ for (const scale of [1, 1.25, 1.5]) {
     test.describe(`its buttons at ${scale * 100}% scaling`, () => {
         test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
 
-        test("every button is drawn at one height wherever it falls: filled, outlined, hovered, disabled, busy or an icon", async ({ demo }) => {
+        test("every button is drawn at one height wherever it falls: filled, outlined, hovered, disabled, busy, an icon or in the route", async ({ demo }) => {
             const main = await demo.mainWindow();
             await main.emulateMedia({ reducedMotion: "reduce" });
-            await buildCard(main);
+            await buildCard(main, { route: "menu" });
             await main.evaluate(() => {
                 const icon = document.createElement("button");
                 icon.type = "button";
@@ -530,16 +531,18 @@ for (const scale of [1, 1.25, 1.5]) {
                 window.kit.ui.busy(document.querySelector("#made .kit-card-actions .btn:last-child"), "Copying…");
             });
             const buttons = main.locator("#made .btn");
-            await expect(buttons).toHaveCount(6);
+            await expect(buttons).toHaveCount(7);
+            // The route's is as tall as its select.
+            const tall = async (button) => (await button.evaluate((b) => b.closest(".kit-card-route") !== null) ? 28 : 24) * scale;
             for (const offset of [0, 0.3, 0.5, 0.8]) {
                 await main.evaluate((offset) => { document.getElementById("made").style.marginTop = `${offset}px`; }, offset);
                 for (const button of await buttons.all()) {
                     const name = `${await button.textContent()} at ${offset}px`;
                     await main.mouse.move(0, 0);
-                    expect((await drawnRows(main, button)).count, name).toBe(24 * scale);
+                    expect((await drawnRows(main, button)).count, name).toBe(await tall(button));
                     if (await button.isEnabled()) {
                         await button.hover();
-                        expect((await drawnRows(main, button)).count, `${name}, hovered`).toBe(24 * scale);
+                        expect((await drawnRows(main, button)).count, `${name}, hovered`).toBe(await tall(button));
                     }
                 }
             }

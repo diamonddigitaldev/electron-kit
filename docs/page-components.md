@@ -345,7 +345,8 @@ card.update({
   on a card with nowhere to go); left out, it's enabled. A busy button stays busy through an update until it's
   restored. **Every button on a card is one size**, whatever its variant and
   while it's busy: 24px tall, `0.1rem 0.45rem` of padding, `0.72rem` text, a line height of 1.5 and a 1px border,
-  set outright. It's taller with larger text. A Bootstrap button in the app's rows is the same size.
+  set outright. It's taller with larger text. A Bootstrap button in the app's rows is the same size, and one in the
+  route is as tall as the control beside it.
 - **`locked` and `canRemove`:** `locked` is for a card whose work is under way: Advanced Options and the route's
   control are disabled, and so is Remove, unless `canRemove` says otherwise. A card waiting its turn, such as a
   queued upload, is locked but can still be taken off the list: `{ locked: true, canRemove: true }`.
