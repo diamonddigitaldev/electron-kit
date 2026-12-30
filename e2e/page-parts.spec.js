@@ -494,6 +494,86 @@ for (const [width, height] of [[760, 600], [480, 400]]) {
     });
 }
 
+/** Wait for the edge to be placed again. */
+const nextFrame = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+test("the dashed edge keeps to its list in a wrapper with a bar after it, and in every box that cuts the list off", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.evaluate(() => {
+        const area = Object.assign(document.createElement("div"), { id: "files" });
+        area.innerHTML = `<h2>Files</h2><div class="wrapper"><div class="list"></div></div><p class="after">After</p>`;
+        const list = area.querySelector(".list");
+        for (let i = 0; i < 30; i++) list.append(Object.assign(document.createElement("div"), { textContent: `File ${i}` }));
+        document.getElementById("overview-view").replaceChildren(area);
+        const { zone } = window.kit.ui.dropZone(area, { onPaths() {}, icon: "add", label: "Drop Here", onBrowse() {}, fill: true, list });
+        list.parentElement.before(zone);
+        zone.hidden = true;
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["x"], "a.txt"));
+        area.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    });
+    const boxes = () => main.evaluate(() => Object.fromEntries([["edge", ".kit-drop-edge"], ["list", "#files .list"], ["wrapper", "#files .wrapper"], ["view", ".app-content"]]
+        .map(([name, selector]) => [name, document.querySelector(selector).getBoundingClientRect().toJSON()])));
+    const scroll = (selector, top) => main.locator(selector).evaluate((element, top) => { element.scrollTop = top; }, top);
+
+    // Scrolled to the end, the bar after the wrapper isn't in it.
+    await scroll(".app-content", 1e6);
+    await nextFrame(main);
+    let now = await boxes();
+    expect(now.edge.bottom).toBeCloseTo(now.list.bottom + 6, 0);
+
+    // A wrapper that only scrolls sideways doesn't stand in for the view.
+    await main.locator("#files .wrapper").evaluate((wrapper) => { wrapper.style.overflowX = "auto"; });
+    await scroll(".app-content", 200);
+    await nextFrame(main);
+    now = await boxes();
+    expect(now.wrapper.top).toBeLessThan(now.view.top - 50);
+    expect(now.edge.top).toBeCloseTo(now.view.top - 2, 0);
+    expect(now.edge.bottom).toBeCloseTo(now.view.bottom + 2, 0);
+
+    // A padded wrapper that scrolls: what's in it shows in its padding too, so the edge is outside that.
+    await main.locator("#files .wrapper").evaluate((wrapper) => { wrapper.style.cssText = "overflow-y: auto; max-height: 200px; padding: 20px"; });
+    await scroll(".app-content", 0);
+    await scroll("#files .wrapper", 100);
+    await nextFrame(main);
+    now = await boxes();
+    expect(now.edge.top).toBeCloseTo(now.wrapper.top - 2, 0);
+    expect(now.edge.bottom).toBeCloseTo(now.wrapper.bottom + 2, 0);
+});
+
+test("the edge goes when the files leave, though what they were over has been taken out of the page", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    const edge = main.locator(".kit-drop-edge");
+    const fire = (type, selector) => main.evaluate(([type, selector]) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["x"], "a.txt"));
+        document.querySelector(selector).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, [type, selector]);
+    await fire("dragenter", "#queue .kit-card .kit-card-name");
+    await expect(edge).toHaveCount(1);
+    // Redrawn under the files: the browser says they're over what's there now, and its dragleave goes to what's gone.
+    await main.evaluate(() => document.querySelector("#queue .kit-card .kit-card-name").remove());
+    await fire("dragenter", "#queue .kit-card");
+    await expect(edge).toHaveCount(1);
+    await fire("dragleave", "#queue .kit-card");
+    await expect(edge).toHaveCount(0);
+});
+
+test("emptied under its open Advanced Options, the demo's Queue takes Apply without a fault", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const faults = [];
+    main.on("pageerror", (error) => faults.push(error.message));
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await main.getByRole("group", { name: "printer-manual.pdf", exact: true }).getByRole("button", { name: "Advanced Options" }).click();
+    await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
+    await expect(main.locator("#queue .kit-card")).toHaveCount(0);
+    await main.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(main.locator("dialog[open]")).toHaveCount(0);
+    await nextFrame(main);
+    expect(faults).toEqual([]);
+});
+
 test("axe finds nothing in a list with the dashed edge round it, in both themes", async ({ demo }) => {
     const main = await demo.mainWindow();
     await main.getByRole("button", { name: "Queue", exact: true }).click();

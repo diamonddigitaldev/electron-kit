@@ -1808,42 +1808,57 @@
     /** Whether the page's guard against a stray drop is in place. */
     let dropGuarded = false;
 
-    /** An element's content box, without its scrollbar, in the window. */
-    function contentBox(element) {
+    /** What an element has room for, in the window: inside its border and scrollbar, and its padding too unless told not to. */
+    function innerBox(element, { padding = true } = {}) {
         const box = element.getBoundingClientRect();
         const style = getComputedStyle(element);
+        const pad = (side) => (padding ? parseFloat(style[`padding${side}`]) : 0);
         const [left, top] = [box.left + element.clientLeft, box.top + element.clientTop];
         return {
-            left: left + parseFloat(style.paddingLeft),
-            top: top + parseFloat(style.paddingTop),
-            right: left + box.width - (element.offsetWidth - element.clientWidth) - parseFloat(style.paddingRight),
-            bottom: top + box.height - (element.offsetHeight - element.clientHeight) - parseFloat(style.paddingBottom),
+            left: left + pad("Left"),
+            top: top + pad("Top"),
+            right: left + box.width - (element.offsetWidth - element.clientWidth) - pad("Right"),
+            bottom: top + box.height - (element.offsetHeight - element.clientHeight) - pad("Bottom"),
         };
+    }
+
+    /** Whether something shows after an element, in an area it's in. */
+    function hasAfter(element, area, except) {
+        for (let node = element; node !== area; node = node.parentElement) {
+            for (let next = node.nextElementSibling; next; next = next.nextElementSibling) {
+                if (next !== except && next.checkVisibility()) return true;
+            }
+        }
+        return false;
     }
 
     /**
      * Keep the drop zone's edge round what shows of the list, for as long as
-     * it's in the page: from the list's top, or the top of the view once that
-     * has scrolled past it, to the bottom of the view, or of the list if
-     * something comes after it. Worked out on each frame, as the list can
-     * scroll or change under a drag.
+     * it's in the page: 6px out from the list, down to the bottom of the area
+     * unless something comes after it, and where the list is cut off by what
+     * it scrolls in, just outside that. Worked out on each frame, as the list
+     * can scroll or change under a drag.
      */
     function followList(edge, list, area) {
-        const OUT = 6;
+        const [OUT, LINE] = [6, 2];
         const place = () => {
             if (!edge.isConnected) return;
-            let scroller = list;
-            while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
-            const view = contentBox(scroller ?? document.documentElement);
-            const inside = contentBox(list);
-            let next = list.nextElementSibling;
-            while (next && (next === edge || !next.checkVisibility())) next = next.nextElementSibling;
-            const top = Math.max(view.top, inside.top) - OUT;
-            const bottom = Math.min(view.bottom, next ? inside.bottom : contentBox(area).bottom) + OUT;
+            const box = innerBox(list);
+            if (!hasAfter(list, area, edge)) box.bottom = Math.max(box.bottom, innerBox(area).bottom);
+            let [left, top, right, bottom] = [box.left - OUT, box.top - OUT, box.right + OUT, box.bottom + OUT];
+            for (let node = list; node && node !== document.body; node = node.parentElement) {
+                const { overflowX, overflowY } = getComputedStyle(node);
+                if (overflowX === "visible" && overflowY === "visible") continue;
+                const cut = innerBox(node, { padding: false });
+                left = Math.max(left, cut.left - LINE);
+                top = Math.max(top, cut.top - LINE);
+                right = Math.min(right, cut.right + LINE);
+                bottom = Math.min(bottom, cut.bottom + LINE);
+            }
             Object.assign(edge.style, {
-                left: `${inside.left - OUT}px`,
+                left: `${left}px`,
                 top: `${top}px`,
-                width: `${inside.right - inside.left + 2 * OUT}px`,
+                width: `${Math.max(0, right - left)}px`,
                 height: `${Math.max(0, bottom - top)}px`,
             });
             requestAnimationFrame(place);
@@ -1854,8 +1869,8 @@
     /**
      * Take files dropped onto an element: a section, usually, so anywhere in it
      * takes them. While files are dragged over it, it has the class drag-over,
-     * counted in and out, since dragleave fires as the pointer crosses onto
-     * each child (v1's highlight flickered). Each file's path comes from the
+     * from the first dragenter to the last dragleave, since both fire as the
+     * pointer crosses onto each child (v1's highlight flickered). Each file's path comes from the
      * kit's bridge, one File at a time: a FileList can't cross the bridge, but
      * a File can. A drop anywhere else in the page opens nothing: without the
      * guard, the window would navigate to the file.
@@ -1898,7 +1913,8 @@
         area.classList.add("kit-drop-area");
         area.classList.toggle("kit-drop-fills", fill);
         let zone = null;
-        let depth = 0;
+        /** What the files are over, in the area. */
+        let over = null;
         const edge = fill ? el("div", { className: "kit-drop-edge", attrs: { "aria-hidden": "true" } }) : null;
         /** Lit while files are over the area: the zone, or round the list when it fills a view that has files in it. */
         const light = (on) => {
@@ -1915,17 +1931,20 @@
         area.addEventListener("dragenter", (event) => {
             if (!hasFiles(event)) return;
             event.preventDefault();
-            depth++;
+            over = event.target;
             light(true);
         });
         area.addEventListener("dragleave", (event) => {
             if (!hasFiles(event)) return;
-            depth = Math.max(0, depth - 1);
-            if (depth === 0) light(false);
+            // The next element's dragenter comes first, so only leaving the last one is leaving the area. Not counted
+            // in and out: an element taken out from under the files never says they left it.
+            if (event.target !== over) return;
+            over = null;
+            light(false);
         });
         area.addEventListener("drop", (event) => {
             event.preventDefault();
-            depth = 0;
+            over = null;
             light(false);
             // Read before anything is awaited: dataTransfer doesn't survive it.
             const paths = Array.from(event.dataTransfer?.files ?? [])

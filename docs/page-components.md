@@ -258,7 +258,7 @@ actions.update({ runLabel: "Convert 2 Selected" });   // the primary action's wo
 - **`kit.ui.dropZone(area, options)`** takes files dropped anywhere in `area`. Each file's path comes from
   `kitAPI.getPathForFile()`, one `File` at a time (a `FileList` can't cross the bridge); a file that isn't on disk
   is left out, and `onPaths` is called only with paths. While files are over the area it has the class
-  `drag-over`, counted in and out, since `dragleave` fires crossing onto each child. The app may light its own
+  `drag-over`, which stays on as they cross from one child to another. The app may light its own
   list under `.drag-over`. A drop anywhere else in the page opens nothing, where the window would otherwise
   navigate to the file. With `icon`, `label` and `onBrowse`, it also builds `zone`, the dashed box: the glyph,
   the label, "or" and a `Select Files` button. The whole box browses, bar its button, and it's lit while files are
@@ -268,7 +268,7 @@ actions.update({ runLabel: "Convert 2 Selected" });   // the primary action's wo
   it takes the height that's left, and scrolls in a window too small for it. Anywhere else, the
   box it goes in has to be a flex box as big as the view. With files there and the zone hidden, the same dashed edge
   shows round `list`, the element in `area` that holds the files, while more are dragged over the section, and `area`
-  has the class `drag-over-list`. It ends short of the scrollbar, and stays round what shows as the section scrolls.
+  has the class `drag-over-list`. It's clear of the scrollbar, and stays round what shows as the section scrolls.
   Nothing moves. Leave 8px or more between `list` and what's above it.
 
   ```js

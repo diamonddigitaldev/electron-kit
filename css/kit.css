@@ -2223,8 +2223,8 @@ fieldset:disabled .btn.kit-menu-toggle {
 /* With files in the view the box is gone, and while more are dragged over it
    the same dashed edge is drawn round the part of the list that shows:
    page/kit.js puts it there. It's 4px out from the cards, where .app-content
-   cuts them off, so none is ever drawn across it, and it stops short of the
-   scrollbar's gap. Behind the list, so its wash is too. */
+   cuts them off, so none is ever drawn across it, and it's clear of the
+   scrollbar's thumb. Behind the list, so its wash is too. */
 .kit-drop-area.drag-over-list {
     isolation: isolate;
 }

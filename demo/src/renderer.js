@@ -492,7 +492,9 @@ async function openAdvanced(cards) {
     if (!await dialog.closed) return;
     const options = { lifetime: { value: whole(lifetimeValue), unit: unit.value }, downloads: whole(downloads) };
     for (const card of cards) {
+        // Gone, if the Queue was emptied from the menu meanwhile.
         const item = items.get(card);
+        if (!item) continue;
         item.options = options;
         // A warning on the line stays: it says more than the options do.
         if (typeof item.settings !== "object") item.settings = optionsText(options);
