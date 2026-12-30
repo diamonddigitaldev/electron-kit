@@ -20,7 +20,7 @@ The channels the kit's preload answers, and `kit.ipc.handle()` for an app's own,
 | `update:status` | the kit pushes | `onUpdateStatus(callback)`: the updater's state, on each change; to the app's own windows only |
 | `theme:changed` | the kit pushes | `onThemeChanged(callback)`: `"dark"` or `"light"` on each change of the OS theme; returns a function that stops listening |
 | `view:show` | the kit pushes | `onShowView(callback)`: `{ view, tab }` when the menu asks for a view; `mountShell()` listens for it |
-| `files:opened` | the kit pushes | `onFilesOpened(callback)`: the files the app was asked to open, as a list of paths (with `start({ files: true })`) |
+| `files:opened` | the kit pushes | `onFilesOpened(callback)`: the files the app was asked to open, as a list of paths (with `start({ files: true })`), and with `firstAtOnce`, `{ more }` after it ([One Instance and Files](main-process.md#one-instance-and-files)) |
 
 A pushed value reaches the callback on its own, never with the IPC event behind it.
 `kitAPI.getPathForFile(file)` asks no channel: it's Electron's `webUtils`, in the page, and gives a dropped

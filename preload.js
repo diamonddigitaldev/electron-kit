@@ -39,7 +39,10 @@ const CH = {
  * function that stops listening.
  */
 function on(channel, callback) {
-    const listener = (_event, payload) => callback(payload);
+    return listen(channel, (_event, payload) => callback(payload));
+}
+
+function listen(channel, listener) {
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);
 }
@@ -69,7 +72,8 @@ contextBridge.exposeInMainWorld("kitAPI", {
     // { view, tab? }, when the menu asks for a view (Settings, CmdOrCtrl+,). mountShell() shows it.
     onShowView: (callback) => on(CH.VIEW_SHOW, callback),
     // string[]: the files the app was asked to open (argv, a second launch, open-file, its menu), 500 ms at a time.
-    onFilesOpened: (callback) => on(CH.FILES_OPENED, callback),
+    // With files.firstAtOnce, a second argument too: { more }, true for files opened together with the last ones.
+    onFilesOpened: (callback) => listen(CH.FILES_OPENED, (_event, paths, how) => (how === undefined ? callback(paths) : callback(paths, how))),
     // A dropped File's path on disk ("" for one that isn't a file on disk, or isn't a File at all, which
     // webUtils throws on: one odd item mustn't lose the whole drop). One File at a time: a FileList can't
     // cross the bridge. kit.ui.dropZone() uses it.

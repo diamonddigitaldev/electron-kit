@@ -78,7 +78,7 @@ function registerPreload(ses) {
  *   log?: "file" | "memory" | { mode: "file" | "memory", lines?: number },
  *   appId?: string,
  *   singleInstance?: boolean,
- *   files?: boolean | { except?: string[] },
+ *   files?: boolean | { except?: string[], firstAtOnce?: boolean },
  *   credits?: { lines?: (string | (string | { text: string, href: string })[])[], donate?: string },
  *   repository?: string,
  *   name?: string,
@@ -99,7 +99,8 @@ function registerPreload(ses) {
  *   lets more than one run (it's one, by default). appId: the app's build.appId, its user model ID on Windows
  *   (instance.js); the app's name without it. files: the app takes files
  *   it's opened with (instance.js); files.except, the switches that make a
- *   launch the app's own to handle, whose files aren't taken.
+ *   launch the app's own to handle, whose files aren't taken;
+ *   files.firstAtOnce, the first to arrive go to the page without the wait.
  *   openExternal.allow: the sites the page's links may open on, beside the
  *   links the kit shows from this config; any http(s) link without it
  *   (shell.js). tray: closing the main window with work going hides it, and
@@ -147,7 +148,7 @@ function start(config = {}) {
     const { mode, lines } = logging.checkLog(config.log);
     if (config.singleInstance !== undefined && typeof config.singleInstance !== "boolean") throw new Error("kit.start(): singleInstance must be true or false.");
     instance.checkAppId(config.appId);
-    const except = instance.checkFiles(config.files);
+    const takes = instance.checkFiles(config.files);
     const trayOptions = traying.checkTray(config.tray);
 
     // One instance, before anything else: a second launch hands its argv over
@@ -191,7 +192,7 @@ function start(config = {}) {
 
     const isolation = sessions.createSessions({ preloadId: PRELOAD_ID });
     let windows = null;
-    const files = instance.createFiles({ files: except !== null, except: except ?? [], main: () => windows.main(), noWindow: () => tray.launchedAgain(), log });
+    const files = instance.createFiles({ files: takes !== null, ...takes, main: () => windows.main(), noWindow: () => tray.launchedAgain(), log });
     const tray = traying.createTray({ options: trayOptions, name: () => config.name ?? app.getName(), main: () => windows.main(), reopen: () => windows.reopen(), log });
     windows = windowing.createWindows({
         bounds: settings.bounds,

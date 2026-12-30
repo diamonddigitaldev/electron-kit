@@ -160,6 +160,16 @@ From argv, a path is kept only if it isn't a switch, isn't the app's own folder,
 The app's own Open Files hands its picks over with `kit.files.open(paths)`: at once, after any still being
 gathered. The log says how many files were opened, never which.
 
+**The first file at once.** An app that starts on a file as it's opened, such as a player, can skip the wait with
+`start({ files: { firstAtOnce: true } })`. The first arrival goes to the page straight away. Any that come within
+500 ms of it are gathered as usual and follow, marked as more of the same:
+
+```js
+kitAPI.onFilesOpened((paths, { more }) => (more ? addToQueue(paths) : playNow(paths)));
+```
+
+Explorer starts one process per file, so the first to arrive may not be the first the person picked.
+
 A launch the app handles itself, such as Dropgate's "Share with Dropgate" (the file, then `--upload`), names
 its switch in `start({ files: { except: ["--upload"] } })`. A launch, first or second, with one of those
 switches has none of its files taken: the app reads them from argv, or from its own `second-instance`

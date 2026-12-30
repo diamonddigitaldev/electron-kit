@@ -292,7 +292,7 @@ test("a launch with one of files.except's switches is the app's to handle: its f
     t.mock.timers.tick(FILES_BATCH_MS);
     assert.deepEqual(win.webContents.sent, [{ channel: "files:opened", args: [[__filename]] }]);
 
-    for (const files of [{ except: "--upload" }, { except: ["upload"] }, { except: ["--upload=1"] }, { skip: [] }, null, "yes"]) {
+    for (const files of [{ firstAtOnce: "yes" }, { except: "--upload" }, { except: ["upload"] }, { except: ["--upload=1"] }, { skip: [] }, null, "yes"]) {
         assert.throws(() => loadMain().main.start({ files }), /kit\.start\(\): files/);
     }
     // { except: [] } is files: true.
@@ -301,6 +301,51 @@ test("a launch with one of files.except's switches is the app's to handle: its f
     other.webContents.finishLoad();
     t.mock.timers.tick(FILES_BATCH_MS);
     assert.deepEqual(other.webContents.sent, [{ channel: "files:opened", args: [[__filename]] }]);
+});
+
+test("files.firstAtOnce: the first arrival goes at once, and what comes in the 500 ms after it is gathered as more of it", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const [a, b, c] = ["windows.test.js", "format.test.js", "store.test.js"].map((name) => path.join(__dirname, name));
+    const { kit, electron } = await started({ files: { firstAtOnce: true } });
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    win.webContents.finishLoad();
+    const second = (...files) => electron.app.emit("second-instance", {}, [process.execPath, ...files]);
+    const sent = () => win.webContents.sent.splice(0).map(({ args }) => args);
+
+    second(a);
+    assert.deepEqual(sent(), [[[a], { more: false }]], "no wait");
+    t.mock.timers.tick(FILES_BATCH_MS - 1);
+    second(b);
+    t.mock.timers.tick(FILES_BATCH_MS - 1);
+    second(c);
+    assert.deepEqual(sent(), []);
+    t.mock.timers.tick(FILES_BATCH_MS);
+    assert.deepEqual(sent(), [[[b, c], { more: true }]]);
+
+    // The gathering is over, so the next is a first again.
+    second(b);
+    assert.deepEqual(sent(), [[[b], { more: false }]]);
+    // The person's own pick isn't more of it: what's gathered goes first, on its own.
+    second(c);
+    kit.files.open([a]);
+    assert.deepEqual(sent(), [[[c], { more: true }], [[a], { more: false }]]);
+    t.mock.timers.tick(FILES_BATCH_MS);
+    second(b);
+    assert.deepEqual(sent(), [[[b], { more: false }]]);
+});
+
+test("files.firstAtOnce: files that arrive before the page has loaded reach it together as it loads, the rest as more", async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const [a, b, c] = ["windows.test.js", "format.test.js", "store.test.js"].map((name) => path.join(__dirname, name));
+    const { kit, electron } = await started({ files: { firstAtOnce: true } }, { argv: [process.execPath, APP_PATH, a] });
+    const win = kit.windows.createMain(MAIN_OPTIONS);
+    t.mock.timers.tick(100);
+    electron.app.emit("second-instance", {}, [process.execPath, b]);
+    assert.deepEqual(win.webContents.sent, []);
+    win.webContents.finishLoad();
+    electron.app.emit("second-instance", {}, [process.execPath, c]);
+    t.mock.timers.tick(FILES_BATCH_MS);
+    assert.deepEqual(win.webContents.sent.map(({ args }) => args), [[[a, b], { more: false }], [[c], { more: true }]]);
 });
 
 test("the log says how many files were opened, never which", async (t) => {
