@@ -37,6 +37,14 @@
 // its next launch. It runs as the store is first opened, so nothing reads a
 // setting it's about to remove. A file written by a newer version is left as
 // it is.
+//
+// A damaged file (empty, cut short or full of zeros, as a power cut can leave
+// it) would stop the app at every launch until someone deleted it. It's put
+// aside instead, whole, as config.damaged-<when>.json beside it, the log says
+// so, and the app starts with its defaults.
+
+const fs = require("fs");
+const path = require("path");
 
 /** The kit's own settings, which every app has. */
 const KIT_DEFAULTS = Object.freeze({
@@ -232,14 +240,15 @@ function migrateStore(store, { version, migrate, obsoleteKeys = [], log }) {
  *   version?: number,
  *   migrate?: (settings: object, from: number, old: object) => object,
  *   obsoleteKeys?: string[],
- *   log?: { info(...args: unknown[]): void },
+ *   log?: { info(...args: unknown[]): void, warn(...args: unknown[]): void },
  *   memoryLog?: boolean,
- *   open?: () => { readonly store: object, get(key: string): unknown, set(key: string, value: unknown): void, delete(key: string): void },
+ *   open?: (log?: object) => { readonly store: object, get(key: string): unknown, set(key: string, value: unknown): void, delete(key: string): void },
  * }} [options]
  *   defaults: the app's own settings and their defaults. mainOnly: those
  *   the page may not change. checks: a function per setting, true for a
  *   value it takes. version, migrate and obsoleteKeys: the migration (the
- *   top of this file); log: where it says what it removed. memoryLog: the
+ *   top of this file); log: where it says what it
+ *   removed, or that the file was damaged. memoryLog: the
  *   app keeps the memory log, so it has keepLogOnDisk too. open: opens the
  *   store, electron-store unless a test stands one in. It's opened on first
  *   use, never before, and migrated then.
@@ -254,7 +263,7 @@ function createSettings({ defaults = {}, mainOnly = [], checks = {}, version, mi
     let store = null;
     const stored = () => {
         if (!store) {
-            const opened = open();
+            const opened = open(log);
             // A migration that throws is tried again at the next use, never skipped.
             migrateStore(opened, { version, migrate, obsoleteKeys, log });
             store = opened;
@@ -366,10 +375,45 @@ function createChangeListeners(log) {
     return { onChange, tell };
 }
 
-/** electron-store, in its default file. It's ESM only; Node's require() loads it as a namespace. */
-function openElectronStore() {
-    const Store = require("electron-store").default;
-    return new Store();
+/**
+ * Open a store, putting its file aside first if it's damaged. Only a file that
+ * isn't JSON is damaged: one that can't be read just now (held, or not
+ * allowed) still throws, since it may hold every setting the person has. One
+ * that can't be put aside throws as it did too, rather than being written over.
+ * @template T
+ * @param {{ make: () => T, file: () => string, log?: { warn(...args: unknown[]): void }, now?: () => Date }} options
+ *   make: opens the store, and throws a SyntaxError if its file isn't JSON.
+ *   file: the file's path.
+ * @returns {T}
+ */
+function openPuttingAside({ make, file, log, now = () => new Date() }) {
+    try {
+        return make();
+    } catch (err) {
+        if (err?.name !== "SyntaxError") throw err;
+        const damaged = file();
+        const { dir, name, ext } = path.parse(damaged);
+        // No colons: Windows allows none in a file's name.
+        const aside = `${name}.damaged-${now().toISOString().replace(/[:.]/g, "-")}${ext}`;
+        try {
+            fs.renameSync(damaged, path.join(dir, aside));
+        } catch (renaming) {
+            log?.warn(`The settings file is damaged, and couldn't be put aside (${renaming.code ?? renaming.message}).`);
+            throw err;
+        }
+        log?.warn(`The settings file was damaged. It's kept as ${aside}, and the settings start again from their defaults.`);
+        return make();
+    }
 }
 
-module.exports = { createSettings, createChangeListeners, KIT_DEFAULTS, MEMORY_LOG_DEFAULTS, KIT_CHOICES, STORE_KEY, VERSION_KEY, BOUNDS_KEY };
+/** electron-store, in its default file. It's ESM only; Node's require() loads it as a namespace. */
+function openElectronStore(log) {
+    const Store = require("electron-store").default;
+    return openPuttingAside({
+        make: () => new Store(),
+        file: () => path.join(require("electron").app.getPath("userData"), "config.json"),
+        log,
+    });
+}
+
+module.exports = { createSettings, createChangeListeners, openPuttingAside, KIT_DEFAULTS, MEMORY_LOG_DEFAULTS, KIT_CHOICES, STORE_KEY, VERSION_KEY, BOUNDS_KEY };

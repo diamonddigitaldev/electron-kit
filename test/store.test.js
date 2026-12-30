@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { createSettings, KIT_DEFAULTS, KIT_CHOICES, STORE_KEY, VERSION_KEY } = require("../main/store");
+const { createSettings, openPuttingAside, KIT_DEFAULTS, KIT_CHOICES, STORE_KEY, VERSION_KEY } = require("../main/store");
 const { loadMain, appPage, fakeAutoUpdater } = require("./helpers/main");
 const { INVOKE } = require("../main/channels");
 
@@ -562,4 +562,43 @@ test("kit.start() migrates with the app's settings options and logs through the 
     const kit = main.start({ settings: { defaults: { concurrency: null, outputDir: null }, ...DFC_MIGRATION } });
     assert.deepEqual(kit.settings.get(), { concurrency: 2, outputDir: null, ...KIT });
     assert.deepEqual(stored, { settings: { concurrency: 2 }, settingsSchema: 2 });
+});
+
+/** A folder with a config.json in it, for the length of a test. */
+function configFile(t, text) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "electron-kit-store-"));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "config.json");
+    fs.writeFileSync(file, text);
+    return { dir, file };
+}
+
+/** Opens a file as electron-store does: a SyntaxError if it isn't JSON, nothing in it if it isn't there. */
+const readsJson = (file) => () => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {});
+
+test("a damaged file is put aside whole, the log says so, and the store opens again without it", (t) => {
+    for (const text of ["", "\0\0\0\0", '{ "settings": { "format": "fl']) {
+        const { dir, file } = configFile(t, text);
+        const warned = [];
+        const opened = openPuttingAside({ make: readsJson(file), file: () => file, log: { warn: (line) => warned.push(line) }, now: () => new Date("2026-12-30T02:50:11.123Z") });
+        assert.deepEqual(opened, {});
+        assert.deepEqual(fs.readdirSync(dir), ["config.damaged-2026-12-30T02-50-11-123Z.json"]);
+        assert.equal(fs.readFileSync(path.join(dir, "config.damaged-2026-12-30T02-50-11-123Z.json"), "utf8"), text);
+        assert.deepEqual(warned, ["The settings file was damaged. It's kept as config.damaged-2026-12-30T02-50-11-123Z.json, and the settings start again from their defaults."]);
+    }
+});
+
+test("a sound file is left alone, and so is one that can't be read or put aside: the error is thrown", (t) => {
+    const { dir, file } = configFile(t, '{ "settings": {} }');
+    assert.deepEqual(openPuttingAside({ make: readsJson(file), file: () => file }), { settings: {} });
+
+    const held = Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+    assert.throws(() => openPuttingAside({ make: () => { throw held; }, file: () => file }), held);
+    assert.deepEqual(fs.readdirSync(dir), ["config.json"]);
+
+    // Damaged, but it can't be moved.
+    const warned = [];
+    const missing = path.join(dir, "gone", "config.json");
+    assert.throws(() => openPuttingAside({ make: () => JSON.parse(""), file: () => missing, log: { warn: (line) => warned.push(line) } }), SyntaxError);
+    assert.deepEqual(warned, ["The settings file is damaged, and couldn't be put aside (ENOENT)."]);
 });

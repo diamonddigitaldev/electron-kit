@@ -241,6 +241,10 @@ in `old`, `migrate`'s third argument. It's a copy of everything the file holds b
 changing it changes nothing. A key stays in the file after it's been carried over, unless `obsoleteKeys` names it.
 Check each value's kind before keeping it, as the file could hold anything.
 
+**A damaged file.** A power cut can leave `config.json` empty or cut short. It's put aside as
+`config.damaged-<when>.json` in the same folder, the log says so, and the app opens with its defaults. A file
+that's sound but can't be read is never put aside.
+
 ## The Log
 
 `start({ log: "file" })` keeps the app's log in `debug.log` in its `userData` folder. The file is emptied at
