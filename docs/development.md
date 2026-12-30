@@ -51,8 +51,8 @@ node .github/scripts/npm-tags.mjs check
 ```
 
 > [!WARNING]
-> Reject an older staged version before approving a newer one. Approving the older one later would move its tag
-> back.
+> Approve or reject an older staged version before approving a newer one. Approving the older one later would
+> move its tag back.
 
 The first version, `0.1.0-beta.1`, was published by hand: npm only lets a trusted publisher be set up for a
 package that's already on npm.

@@ -17,7 +17,7 @@
 //
 // check also fails when a published release isn't on npm. It only names one under
 // a day old, which may still be waiting to be approved there, and one that a newer
-// release has replaced. A version on npm that isn't a published release takes no tag.
+// version there has replaced. A version on npm that isn't a published release takes no tag.
 //
 // It reads npm and GitHub with no credentials (GH_TOKEN only raises GitHub's rate
 // limit), and changes nothing.
@@ -82,9 +82,9 @@ export const onlyReleased = (versions, releases) => versions.filter((v) => relea
 
 /**
  * The published releases that aren't on npm. One under a day old may still be
- * waiting to be approved there. One with a newer release of its own kind, or a
- * finished one, was replaced, even if that isn't on npm yet either: approving
- * both could move the tag back.
+ * waiting to be approved there. One that's older than its own kind's tag was
+ * replaced: it can't be staged again, and approving it would move the tag back.
+ * Each list is oldest first, the order to approve them in.
  * @param {{ version: string, at: number }[]} releases Each release, and when it was published
  * @param {string[]} versions Every version on npm
  * @param {number} now
@@ -92,11 +92,10 @@ export const onlyReleased = (versions, releases) => versions.filter((v) => relea
  */
 export function notOnNpm(releases, versions, now) {
     const found = { missing: [], waiting: [], replaced: [] };
-    const all = [...versions, ...releases.map((r) => r.version)];
-    for (const { version, at } of releases) {
+    for (const { version, at } of releases.toSorted((a, b) => compare(a.version, b.version))) {
         if (versions.includes(version)) continue;
         const tag = kindOf(version);
-        const kind = npmTags(all)[tag] !== version ? "replaced" : now - at < DAY ? "waiting" : "missing";
+        const kind = npmTags([...versions, version])[tag] !== version ? "replaced" : now - at < DAY ? "waiting" : "missing";
         found[kind].push(version);
     }
     return found;
@@ -132,8 +131,9 @@ async function readReleases() {
         releases.push(...some);
         if (some.length < 100) break;
     }
-    const found = releases.filter((r) => !r.draft && parse(r.tag_name)).map((r) => ({ version: r.tag_name, at: Date.parse(r.published_at) }));
-    // There are always some, so none is a failed read.
+    const found = releases.filter((r) => !r.draft && /^\d/.test(r.tag_name) && parse(r.tag_name)).map((r) => ({ version: r.tag_name, at: Date.parse(r.published_at) }));
+    // There are always some, so none is a failed read. The release workflow
+    // refuses a tag such as v1.0.0, so that counts for nothing.
     if (found.length === 0) throw new Error(`GitHub gave no releases for ${REPO}.`);
     return found;
 }
@@ -147,10 +147,10 @@ export async function check() {
     const published = onlyReleased(versions, releases);
     const wrong = wrongTags(tags, published);
     const { missing, waiting, replaced } = notOnNpm(releases, published, Date.now());
-    for (const version of missing) console.log(`${version} is released, but isn't on npm. If it's staged, approve it on npmjs.com.`);
+    for (const version of missing) console.log(`${version} is released, but isn't on npm. If it's staged, approve it on npmjs.com, before any newer one.`);
     for (const { problem, command } of wrong) console.log(`${problem}\n    ${command}`);
     for (const version of waiting) console.log(`${version} was released under a day ago, and isn't on npm yet.`);
-    for (const version of replaced) console.log(`${version} isn't on npm, and a newer release has replaced it. If it's still staged, reject it.`);
+    for (const version of replaced) console.log(`${version} never reached npm, and a newer version has. If it's still staged, reject it.`);
     if (wrong.length === 0) console.log(`Every tag is right: ${Object.entries(tags).map(([tag, v]) => `${tag} ${v}`).join(", ")}.`);
     return wrong.length === 0 && missing.length === 0;
 }

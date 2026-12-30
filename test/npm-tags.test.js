@@ -104,17 +104,15 @@ test("a release must be on npm, a day after it's published at the latest", async
     const hours = (n) => now - n * 60 * 60 * 1000;
     const DAY = 24 * 60 * 60 * 1000;
     const releases = [{ version: "1.0.0", at: hours(900) }, { version: "1.0.1", at: hours(25) }, { version: "1.0.2", at: hours(23) }];
-    assert.deepEqual(notOnNpm(releases.slice(0, 2), ["1.0.0"], now), { missing: ["1.0.1"], waiting: [], replaced: [] });
-    // Both staged, and neither approved: only the newer one should be.
-    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now), { missing: [], waiting: ["1.0.2"], replaced: ["1.0.1"] });
-    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now + DAY), { missing: ["1.0.2"], waiting: [], replaced: ["1.0.1"] });
+    assert.deepEqual(notOnNpm(releases, ["1.0.0"], now), { missing: ["1.0.1"], waiting: ["1.0.2"], replaced: [] });
+    // Both staged, and neither approved: the older one goes first, whatever GitHub's order.
+    assert.deepEqual(notOnNpm(releases.toReversed(), ["1.0.0"], now + DAY).missing, ["1.0.1", "1.0.2"]);
     assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.1", "1.0.2"], now), { missing: [], waiting: [], replaced: [] });
     // Rejected, as a newer one was approved in its place.
     assert.deepEqual(notOnNpm(releases, ["1.0.0", "1.0.2"], now), { missing: [], waiting: [], replaced: ["1.0.1"] });
     // A newer alpha doesn't replace a beta.
     const beta = [{ version: "1.1.0-beta.1", at: hours(48) }];
     assert.deepEqual(notOnNpm(beta, ["1.0.0", "1.2.0-alpha.1"], now).missing, ["1.1.0-beta.1"]);
-    assert.deepEqual(notOnNpm([...beta, { version: "1.2.0-alpha.1", at: hours(48) }], ["1.0.0"], now).missing, ["1.1.0-beta.1", "1.2.0-alpha.1"]);
 });
 
 test("the whole check reads npm and GitHub, and stops when it can't", async (t) => {
@@ -125,7 +123,7 @@ test("the whole check reads npm and GitHub, and stops when it can't", async (t) 
     const run = ({ tags = right, released = ["1.0.0"], github, npm } = {}) => {
         t.mock.method(globalThis, "fetch", async (address) => {
             const { status = 200, body } = new URL(address).host === "api.github.com"
-                ? github ?? { body: [...released.map((v) => ({ tag_name: v, draft: false, published_at: "2026-01-01T00:00:00Z" })), { tag_name: "2.0.0", draft: true, published_at: null }] }
+                ? github ?? { body: [...released.map((v) => ({ tag_name: v, draft: false, published_at: "2026-01-01T00:00:00Z" })), { tag_name: "2.0.0", draft: true, published_at: null }, { tag_name: "v3.0.0", draft: false, published_at: "2026-01-01T00:00:00Z" }] }
                 : npm ?? { body: { versions: { "1.0.0": {} }, "dist-tags": tags } };
             return new Response(JSON.stringify(body), { status });
         });
