@@ -1080,12 +1080,19 @@ textarea,
 }
 
 /* The icon and the close button are centred on the message, however many lines
-   it's on. */
+   it's on. The browser draws a glyph on a whole screen pixel, so an icon and
+   the text beside it can be rounded apart, by a pixel and differently in each
+   toast. These sizes keep them level at every scaling from 100% to 250%: a
+   line and both icons are 24px, so an icon is centred on whole pixels at each
+   (a toast of one line is 44px, and all of them are multiples of 4px), and
+   the 0.4375px down is clear of every half pixel, so all three are rounded
+   the same way. That's in the usual system fonts: a rare one can still have its
+   text rounded a screen pixel apart. */
 .toast-note {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.7rem 1rem;
+    gap: 0.625rem;
+    padding: calc(0.625rem + 0.4375px) 1rem calc(0.625rem - 0.4375px);
     border-left: 4px solid;
     border-radius: 6px;
     box-shadow: var(--bs-box-shadow);
@@ -1114,12 +1121,12 @@ textarea,
 .toast-note .toast-icon {
     flex-shrink: 0;
     font-size: 18px;
-    line-height: 1.3125rem;
+    line-height: 1.5rem;
 }
 
 .toast-body {
     flex: 1 1 auto;
-    line-height: 1.3125rem;
+    line-height: 1.5rem;
 }
 
 /* With a list, the message keeps its row, and the list goes under it. */
@@ -1165,7 +1172,7 @@ textarea,
 
 .toast-close .material-icons-round {
     font-size: 18px;
-    line-height: 1.3125rem;
+    line-height: 1.5rem;
 }
 
 /* The ring in the toast's own text colour: the accent's text shade isn't
@@ -1206,18 +1213,18 @@ textarea,
     --scrollbar-thumb:       color-mix(in srgb, currentColor 75%, transparent);
     --scrollbar-thumb-hover: currentColor;
     max-height: 12rem;
-    margin: 0.4rem 0 0;
-    padding: 0.4rem 0.6rem;
+    margin: 0.5rem 0 0;
+    padding: 0.5rem 0.625rem;
     overflow-y: auto;
     border-radius: 4px;
     background-color: rgb(0 0 0 / 0.08);
     font-size: 0.8rem;
-    line-height: 1.3125rem;
+    line-height: 1.25rem;
     list-style: none;
 }
 
 .toast-detail li {
-    padding: 0.1rem 0;
+    padding: 0.125rem 0;
     overflow-wrap: anywhere;
 }
 
@@ -1845,28 +1852,31 @@ textarea,
 /* -- The icon-only button ---------------------------------------------------------
    An app's own .btn with an icon and no text takes kit-icon-button too: as
    tall as the .btn beside it, as wide as it's tall, the icon in the middle.
-   1lh is the button's own line, so it follows .btn-sm, .btn-lg and the
-   smaller buttons in the kit's cards. Taller by min-height, so a row or an
-   input group that stretches its buttons still does. Busy, it's as wide as
-   its label. */
+   1lh is the button's own line, so it follows .btn-sm and .btn-lg. The
+   padding and the border are the button's own, never added up in a calc():
+   the browser draws a 1px border thinner at 125%, 150% and 175% scaling, so a
+   sum would be taller than the button beside it. Taller by min-height, so a
+   row or an input group that stretches its buttons still does. Busy, it's as
+   wide as its label. */
 .btn.kit-icon-button {
-    --kit-icon-button-size: calc(1lh + 2 * var(--kit-icon-button-padding, var(--bs-btn-padding-y)) + 2 * var(--bs-btn-border-width));
+    box-sizing: content-box;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex: 0 0 auto;
-    width: var(--kit-icon-button-size);
-    min-height: var(--kit-icon-button-size);
+    width: 1lh;
+    min-height: 1lh;
+    padding: var(--kit-icon-button-padding, var(--bs-btn-padding-y));
+}
+
+/* A card's buttons have a set height, border and all. In an input group, it's
+   as tall as the group. */
+:where(.kit-card) .btn.kit-icon-button,
+:where(.kit-settings-card-footer) .btn.kit-icon-button:not(:where(.input-group > *)) {
+    box-sizing: border-box;
+    width: var(--kit-card-button-height);
+    min-height: var(--kit-card-button-height);
     padding: 0;
-}
-
-.kit-card .kit-icon-button {
-    --kit-icon-button-size: var(--kit-card-button-height);
-}
-
-/* In an input group, it's as tall as the group. */
-.kit-settings-card-footer .kit-icon-button:not(.input-group > *) {
-    --kit-icon-button-size: var(--kit-card-button-height);
 }
 
 /* Bootstrap pads a sized group's buttons outright, not through its variable. */

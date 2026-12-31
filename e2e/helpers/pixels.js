@@ -64,12 +64,14 @@ function offCentre({ width, height, ink }) {
  * @param {import("@playwright/test").Page} page
  * @param {import("@playwright/test").Locator} locator
  * @param {number} [edge]
- * @returns {Promise<{ count: number, middle: number }>} How many of the screen's own pixels tall, and the middle in CSS pixels from the window's top.
+ * @returns {Promise<{ count: number, middle: number, exact: number }>} How many of the screen's own pixels tall, the middle in
+ *   CSS pixels from the window's top, and the same with a faint first or last row counted for as much of it as is drawn.
  */
 async function drawnRows(page, locator, edge = 0.1) {
     const box = await locator.boundingBox();
-    // Kept inside the window: a screenshot leaves out what isn't.
+    // The space round it is kept inside the window: a screenshot leaves out what isn't. The element has to be in it already.
     const [right, bottom] = await page.evaluate(() => [innerWidth, innerHeight]);
+    if (box.x < 0 || box.y < 0 || box.x + box.width > right || box.y + box.height > bottom) throw new Error("It isn't all inside the window.");
     const clip = { x: Math.max(0, Math.floor(box.x) - 4), y: Math.max(0, Math.floor(box.y) - 6) };
     clip.width = Math.min(right, Math.ceil(box.x + box.width) + 4) - clip.x;
     clip.height = Math.min(bottom, Math.ceil(box.y + box.height) + 6) - clip.y;
@@ -97,10 +99,15 @@ async function drawnRows(page, locator, edge = 0.1) {
             return most;
         });
         const least = Math.max(...change) * edge;
-        return least > 0 ? { top: change.findIndex((c) => c > least), bottom: change.findLastIndex((c) => c > least) + 1, height: a.height } : null;
+        if (least === 0) return null;
+        const top = change.findIndex((c) => c > least);
+        const last = change.findLastIndex((c) => c > least);
+        const drawn = (row) => change[row] / Math.max(...change);
+        return { top, bottom: last + 1, exact: (top + 1 - drawn(top) + last + drawn(last)) / 2, height: a.height };
     }, { shots: [shown, hidden], edge });
     if (!rows) throw new Error("Nothing was drawn there.");
-    return { count: rows.bottom - rows.top, middle: clip.y + ((rows.top + rows.bottom) / 2) * (clip.height / rows.height) };
+    const at = (row) => clip.y + row * (clip.height / rows.height);
+    return { count: rows.bottom - rows.top, middle: at((rows.top + rows.bottom) / 2), exact: at(rows.exact) };
 }
 
 /** The middle of what an element draws, in CSS pixels from the window's top. An edge counts from half its biggest change. */
