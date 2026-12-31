@@ -149,7 +149,9 @@ function buildButtonRows(main) {
             "large-group": make("div", "input-group input-group-lg", make("input", "form-control"), ...pair("")),
         };
         for (const [id, row] of Object.entries(rows)) row.id = `row-${id}`;
-        document.getElementById("overview-view").prepend(...Object.values(rows));
+        // A gap between them, so a row's faint redrawn pixels aren't measured with the next one's button.
+        const gap = () => Object.assign(document.createElement("div"), { style: "height: 1rem" });
+        document.getElementById("overview-view").prepend(...Object.values(rows).flatMap((row) => [row, gap()]));
     });
 }
 
@@ -268,10 +270,18 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
                     action?.style.setProperty("text-decoration", "none");
                 }
             });
-            // Segoe UI's capitals land where these sizes were chosen for. Another system's font can be rounded a little further.
+            // A font's capitals can sit off the middle of their line, and what a runner on Linux falls back to is out by
+            // more than half a pixel. So there it's a usual font, which Playwright installs.
+            if (process.platform === "linux") await main.addStyleTag({ content: '.toast-note { font-family: "Liberation Sans"; }' });
             const most = process.platform === "win32" ? 0.25 : LEVEL;
             const uneven = [];
             for (const [i, note] of (await main.locator(".toast-note").all()).entries()) {
+                // A small window can't hold the whole stack, so it's moved up until this toast is in view. Moved by
+                // 4px at a time, it's a whole number of screen pixels at each scaling, so nothing is rounded differently.
+                await note.evaluate((element) => {
+                    element.parentElement.style.marginTop = "0px";
+                    element.parentElement.style.marginTop = `${-4 * Math.floor((element.getBoundingClientRect().top - 60) / 4)}px`;
+                });
                 const text = (await drawnRows(main, note.locator(".toast-body"))).exact;
                 for (const part of [".toast-icon", ".toast-close .material-icons-round"]) {
                     const offset = (await drawnRows(main, note.locator(part))).exact - text;

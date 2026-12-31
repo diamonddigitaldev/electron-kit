@@ -69,8 +69,9 @@ function offCentre({ width, height, ink }) {
  */
 async function drawnRows(page, locator, edge = 0.1) {
     const box = await locator.boundingBox();
-    // Kept inside the window: a screenshot leaves out what isn't.
+    // The space round it is kept inside the window: a screenshot leaves out what isn't. The element has to be in it already.
     const [right, bottom] = await page.evaluate(() => [innerWidth, innerHeight]);
+    if (box.x < 0 || box.y < 0 || box.x + box.width > right || box.y + box.height > bottom) throw new Error("It isn't all inside the window.");
     const clip = { x: Math.max(0, Math.floor(box.x) - 4), y: Math.max(0, Math.floor(box.y) - 6) };
     clip.width = Math.min(right, Math.ceil(box.x + box.width) + 4) - clip.x;
     clip.height = Math.min(bottom, Math.ceil(box.y + box.height) + 6) - clip.y;
