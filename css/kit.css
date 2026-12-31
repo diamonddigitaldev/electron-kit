@@ -1086,7 +1086,8 @@ textarea,
    line and both icons are 24px, so an icon is centred on whole pixels at each
    (a toast of one line is 44px, and all of them are multiples of 4px), and
    the 0.4375px down is clear of every half pixel, so all three are rounded
-   the same way. */
+   the same way. That's in the usual system fonts: a rare one can still have its
+   text rounded a screen pixel apart. */
 .toast-note {
     display: flex;
     align-items: center;
