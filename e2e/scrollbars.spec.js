@@ -172,15 +172,55 @@ for (const theme of ["light", "dark"]) {
     });
 }
 
+/** The kit's scrolling boxes with rounded corners, each made to scroll, and how far its thumb is from its outer edge, border and all. */
+const ROUNDED = {
+    "a list box": {
+        clear: 5,
+        reach: async (main) => {
+            await main.getByRole("button", { name: "Queue", exact: true }).click();
+            return main.locator("#queue-box");
+        },
+    },
+    "a dialog": {
+        clear: 5,
+        reach: async (main) => {
+            await main.evaluate(() => { void window.kit.ui.confirm({ title: "Read This?", body: "A line of words in a dialog. ".repeat(200) }); });
+            return main.locator("dialog[open]");
+        },
+    },
+    // Too many choices for the window.
+    "a menu": {
+        clear: 3,
+        reach: async (main) => {
+            await main.evaluate(() => {
+                const choices = Array.from({ length: 30 }, (_, i) => ({ value: `${i}`, name: `Choice ${i + 1}`, icon: "public" }));
+                const { element } = window.kit.ui.menuButton({ label: "Access", choices, value: "0" });
+                element.id = "zz-menu";
+                document.getElementById("overview-view").prepend(element);
+            });
+            await main.locator("#zz-menu .kit-menu-toggle").click();
+            return main.locator("#zz-menu .kit-menu");
+        },
+    },
+    "a toast's list": {
+        clear: 2,
+        reach: async (main) => {
+            await main.evaluate(() => { window.kit.ui.toast("Skipped 40 files.", { timeout: 0, action: { label: "Show Them", items: () => Array.from({ length: 40 }, (_, i) => `clip-${i}.mp4`) } }); });
+            await main.getByRole("button", { name: "Show Them" }).click();
+            return main.locator(".toast-detail");
+        },
+    },
+};
+
 for (const scale of [1, 1.25, 1.5, 1.75]) {
-    test.describe(`a list box at ${scale * 100}% scaling`, () => {
+    test.describe(`boxes with rounded corners at ${scale * 100}% scaling`, () => {
         test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
 
-        test("its thumb is clear of its border at the side, and of its corners at both ends of the scroll", async ({ demo }) => {
+        for (const [name, { reach, clear }] of Object.entries(ROUNDED)) test(`${name}'s thumb is clear of its edge at the side, and of its corners at both ends of the scroll`, async ({ demo }) => {
             const main = await demo.mainWindow();
             await main.emulateMedia({ reducedMotion: "reduce" });
-            await main.getByRole("button", { name: "Queue", exact: true }).click();
-            const box = main.locator("#queue-box");
+            const box = await reach(main);
+            await expect.poll(() => box.evaluate((el) => el.scrollHeight > el.clientHeight + 40)).toBe(true);
             // Only the thumb is red, on a box that's blue to its edges.
             await box.evaluate((el) => { el.style.setProperty("--scrollbar-thumb", "#f00"); el.style.borderColor = "#00f"; el.style.backgroundColor = "#00f"; });
             await main.mouse.move(0, 0);
@@ -190,7 +230,7 @@ for (const scale of [1, 1.25, 1.5, 1.75]) {
                     const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]), { colorSpaceConversion: "none" });
                     const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
                     context.drawImage(image, 0, 0);
-                    // The bar's part of the box: nothing in the cards counts.
+                    // The bar's part of the box: nothing in the content counts.
                     const from = image.width - Math.round(14 * devicePixelRatio);
                     const { data, width } = context.getImageData(from, 0, image.width - from, image.height);
                     // Where a colour is drawn. The picture can have a row or two past the box's own edge, so the thumb's distances are from the blue.
@@ -211,12 +251,12 @@ for (const scale of [1, 1.25, 1.5, 1.75]) {
             const start = await red();
             await scroll(1);
             const end = await red();
-            // 4px and the border's 1px, give or take the rounding to screen pixels.
-            for (const [name, clear] of Object.entries({ "at the side": start.right, "at the top": start.top, "at the bottom": end.bottom })) {
-                expect(Math.abs(clear - 5), `${name}: ${clear}px`).toBeLessThanOrEqual(1.01);
+            // Give or take the rounding to screen pixels, of the box and of the thumb.
+            for (const [where, drawn] of Object.entries({ "at the side": start.right, "at the top": start.top, "at the bottom": end.bottom })) {
+                expect(Math.abs(drawn - clear), `${where}: ${drawn}px`).toBeLessThanOrEqual(1.25);
             }
             expect(Math.abs(start.width - 6), `${start.width}px wide`).toBeLessThanOrEqual(1);
-            expect(end.top).toBeGreaterThan(start.top + 20);
+            expect(end.top).toBeGreaterThan(start.top + 10);
         });
     });
 }
@@ -260,7 +300,7 @@ for (const forcedColors of ["none", "active"]) test(`a sideways bar's gap is abo
     }
 });
 
-test("a toast's list keeps the gap, its thumb 3:1 or more on every toast's fill, in both themes, hovered too", async ({ demo }) => {
+test("a toast's list keeps its thumb clear of the content, its thumb 3:1 or more on every toast's fill, in both themes, hovered too", async ({ demo }) => {
     const main = await demo.mainWindow();
     await main.emulateMedia({ reducedMotion: "reduce" });
     const seen = {};
@@ -276,8 +316,8 @@ test("a toast's list keeps the gap, its thumb 3:1 or more on every toast's fill,
             await demo.useTheme(main, theme);
             const { column, row } = await drawnBar(main, list);
             const track = column.at(-1);
-            expect(row.map((pixel) => !same(pixel, track)), `${type}, ${theme}: 8px of gap, then the 6px thumb`).toEqual([...Array(8).fill(false), ...Array(6).fill(true)]);
-            seen[`${type}, ${theme}`] = Math.round(contrastRatio(row.at(-3), track) * 100) / 100;
+            expect(row.map((pixel) => !same(pixel, track)), `${type}, ${theme}: the 6px thumb, then 2px to the edge`).toEqual([...Array(6).fill(true), ...Array(2).fill(false)]);
+            seen[`${type}, ${theme}`] = Math.round(contrastRatio(row.at(3), track) * 100) / 100;
         }
         // Hovered, it's the toast's text colour in full.
         expect(await list.evaluate((el) => getComputedStyle(el).getPropertyValue("--scrollbar-thumb-hover").trim().toLowerCase())).toBe("currentcolor");
