@@ -158,6 +158,7 @@ test("the menu is the house menu, with the demo's own items, Settings on CmdOrCt
         submenu: [
             { label: "Open Isolated Window", accelerator: "CmdOrCtrl+Shift+N" },
             { label: "Start Sample Work" },
+            { label: "Empty Queue" },
             { label: "Show Sample Player" },
             { label: "Full Screen", accelerator: "F11", role: "togglefullscreen" },
             { label: "—" },

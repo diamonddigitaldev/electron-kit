@@ -1811,8 +1811,8 @@
     /**
      * Take files dropped onto an element: a section, usually, so anywhere in it
      * takes them. While files are dragged over it, it has the class drag-over,
-     * counted in and out, since dragleave fires as the pointer crosses onto
-     * each child (v1's highlight flickered). Each file's path comes from the
+     * from the first dragenter to the last dragleave, since both fire as the
+     * pointer crosses onto each child (v1's highlight flickered). Each file's path comes from the
      * kit's bridge, one File at a time: a FileList can't cross the bridge, but
      * a File can. A drop anywhere else in the page opens nothing: without the
      * guard, the window would navigate to the file.
@@ -1820,7 +1820,9 @@
      * With an icon and a label, it also builds the house drop zone for when
      * there's nothing there yet: a dashed box with the glyph, the label, "or"
      * and a button that browses instead (the whole box does, bar its button),
-     * lit while files are over the area. The app puts it where it goes.
+     * lit while files are over the area. The app puts it where it goes, and
+     * hides it (hidden) once there are files. In a .kit-list-box, it takes the
+     * box's place.
      * @param {HTMLElement} area
      * @param {{ onPaths: (paths: string[]) => void, icon?: string, label?: string, browseLabel?: string, onBrowse?: () => void }} options
      * @returns {{ zone: HTMLElement | null }}
@@ -1847,23 +1849,33 @@
         }
 
         area.classList.add("kit-drop-area");
-        let depth = 0;
+        /** What the files are over, in the area. */
+        let over = null;
+        /**
+         * They've left what they were over. The next element's dragenter comes
+         * first and moves this to it, so it's only heard as they leave the
+         * area. On the element itself, not the area: one taken out of the page
+         * under the files is told, and nothing round it is.
+         */
+        const left = (event) => {
+            // Not one passing through, from a child of it they were over before.
+            if (event.target === over) light(null);
+        };
+        const light = (target) => {
+            over?.removeEventListener("dragleave", left);
+            over = target;
+            over?.addEventListener("dragleave", left);
+            area.classList.toggle("drag-over", over !== null);
+        };
         const hasFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
         area.addEventListener("dragenter", (event) => {
             if (!hasFiles(event)) return;
             event.preventDefault();
-            depth++;
-            area.classList.add("drag-over");
-        });
-        area.addEventListener("dragleave", (event) => {
-            if (!hasFiles(event)) return;
-            depth = Math.max(0, depth - 1);
-            if (depth === 0) area.classList.remove("drag-over");
+            light(event.target);
         });
         area.addEventListener("drop", (event) => {
             event.preventDefault();
-            depth = 0;
-            area.classList.remove("drag-over");
+            light(null);
             // Read before anything is awaited: dataTransfer doesn't survive it.
             const paths = Array.from(event.dataTransfer?.files ?? [])
                 .map((file) => bridge()?.getPathForFile(file))

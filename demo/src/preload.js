@@ -14,6 +14,7 @@ const CH = {
     GET_ELECTRON_VERSION: "demo:get-electron-version",
     OPEN_ISOLATED_WINDOW: "demo:open-isolated-window",
     GET_ISOLATED_VERSION: "isolated:get-electron-version",
+    EMPTY_QUEUE: "demo:empty-queue",
 };
 
 contextBridge.exposeInMainWorld("electronAPI", {
@@ -21,6 +22,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     openIsolatedWindow: () => ipcRenderer.invoke(CH.OPEN_ISOLATED_WINDOW),
     // The isolated window's own channel: answered there only.
     getIsolatedElectronVersion: () => ipcRenderer.invoke(CH.GET_ISOLATED_VERSION),
+    // The menu's Empty Queue.
+    onEmptyQueue: (callback) => ipcRenderer.on(CH.EMPTY_QUEUE, () => callback()),
     // Whether this window's renderer runs sandboxed: shown in the demo, and checked by its tests.
     sandboxed: process.sandboxed === true,
 });

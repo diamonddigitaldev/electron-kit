@@ -2178,6 +2178,80 @@ fieldset:disabled .btn.kit-menu-toggle {
     margin-left: auto;
 }
 
+/* -- The list box ----------------------------------------------------------------
+   .kit-list-box, on an app's own element: the box a section's files are in,
+   cards or rows. It takes the height the rest of the section leaves and
+   scrolls inside, so what's above and below it stays put. The section it's
+   straight inside fills the view, as a column. In a window too short for a few
+   lines of it, the view scrolls. */
+.app-content > :has(> .kit-list-box) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    /* As tall as the view, not as what's in the box. */
+    height: 0;
+    min-height: min-content;
+}
+
+.kit-list-box {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 7rem;
+    padding: 0.75rem;
+    overflow: hidden auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--radius-card);
+    transition: background-color var(--dur-state) var(--ease-state);
+}
+
+/* Its own scrollbar, not those of what's in it. The thumb is 4px clear of the
+   border at its side and at both ends of the scroll, so its round ends follow
+   the box's corners and the dashed line isn't over it. The box's padding is
+   the gap on the other side. */
+.kit-list-box::-webkit-scrollbar {
+    width: calc(var(--scrollbar-width) + 4px);
+}
+
+.kit-list-box::-webkit-scrollbar-track {
+    margin-block: 4px;
+}
+
+.kit-list-box::-webkit-scrollbar-thumb:vertical {
+    border-width: 0 4px 0 0;
+    border-radius: var(--round) calc(4px + var(--round)) calc(4px + var(--round)) var(--round) / var(--round);
+}
+
+/* Lit while files are dragged over it, or over the area it's in: the drop
+   zone's dashed line and wash. The line is an outline over the border, which
+   keeps its place, so nothing in the box moves. */
+.kit-list-box.kit-drop-area.drag-over,
+.kit-drop-area.drag-over .kit-list-box {
+    border-color: transparent;
+    outline: 2px dashed rgba(var(--accent-rgb), var(--wash-active-border));
+    outline-offset: -2px;
+    background-color: rgba(var(--accent-rgb), var(--wash-active-fill));
+}
+
+/* Empty, with the drop zone straight inside it: the zone is the box, and never
+   shorter than what's in it. */
+.kit-list-box:has(> .kit-drop-zone:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    min-height: min-content;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background-color: transparent;
+}
+
+.kit-list-box > .kit-drop-zone {
+    flex: 1 0 auto;
+    width: 100%;
+    min-height: 0;
+    padding: 1rem;
+    border-radius: inherit;
+}
+
 /* -- Dropping files -------------------------------------------------------------
    kit.ui.dropZone(): the dashed box for when there's nothing there yet, at
    most 520px wide, lit with the accent's washes while it's hovered (not over
@@ -2203,6 +2277,10 @@ fieldset:disabled .btn.kit-menu-toggle {
 .kit-drop-zone:hover:not(:has(button:hover)) {
     border-color: rgba(var(--accent-rgb), var(--wash-hover-border));
     background-color: rgba(var(--accent-rgb), var(--wash-hover-fill));
+}
+
+.kit-drop-zone[hidden] {
+    display: none;
 }
 
 .kit-drop-area.drag-over .kit-drop-zone {

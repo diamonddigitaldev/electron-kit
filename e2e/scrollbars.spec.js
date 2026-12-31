@@ -16,9 +16,9 @@ test.use({ demoSwitches: ["--force-device-scale-factor=1"] });
 
 /** A scroller of each kind the kit draws, reached and made to scroll. */
 const SCROLLERS = {
-    // A section, the Queue, its cards taller than the window: it scrolls as it is.
+    // A section, Controls, made taller than the window.
     "a section": async (main) => {
-        await main.getByRole("button", { name: "Queue", exact: true }).click();
+        await main.getByRole("button", { name: "Controls", exact: true }).click();
         const section = main.locator(".app-content");
         await section.evaluate((el) => {
             el.querySelector(".zz-filler")?.remove();
@@ -41,6 +41,8 @@ const SCROLLERS = {
         await main.getByRole("button", { name: "Queue", exact: true }).click();
         const grid = main.locator("#queue");
         await expect(grid).toHaveClass(/kit-card-grid/);
+        // "a section" is its usual height again, so the box round the grid shows all of it.
+        await main.locator(".app-content > .zz-filler").evaluate((el) => el.remove());
         await grid.evaluate((el) => Object.assign(el.style, { maxHeight: "200px", overflowY: "auto" }));
         return grid;
     },
@@ -167,6 +169,55 @@ for (const theme of ["light", "dark"]) {
         expect(Object.keys(seen)).toEqual(Object.keys(SCROLLERS));
         const short = Object.entries(seen).filter(([, ratios]) => ratios.some((ratio) => ratio < 3));
         expect(short, JSON.stringify(seen)).toEqual([]);
+    });
+}
+
+for (const scale of [1, 1.25, 1.5, 1.75]) {
+    test.describe(`a list box at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`, "--disable-lcd-text"] });
+
+        test("its thumb is clear of its border at the side, and of its corners at both ends of the scroll", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await main.getByRole("button", { name: "Queue", exact: true }).click();
+            const box = main.locator("#queue-box");
+            // Only the thumb is red, on a box that's blue to its edges.
+            await box.evaluate((el) => { el.style.setProperty("--scrollbar-thumb", "#f00"); el.style.borderColor = "#00f"; el.style.backgroundColor = "#00f"; });
+            await main.mouse.move(0, 0);
+            const red = async () => {
+                const png = await box.screenshot({ animations: "disabled" });
+                return main.evaluate(async (bytes) => {
+                    const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]), { colorSpaceConversion: "none" });
+                    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+                    context.drawImage(image, 0, 0);
+                    // The bar's part of the box: nothing in the cards counts.
+                    const from = image.width - Math.round(14 * devicePixelRatio);
+                    const { data, width } = context.getImageData(from, 0, image.width - from, image.height);
+                    // Where a colour is drawn. The picture can have a row or two past the box's own edge, so the thumb's distances are from the blue.
+                    const drawn = (is) => {
+                        const at = [];
+                        for (let i = 0; i < data.length; i += 4) if (is(data[i], data[i + 1], data[i + 2])) at.push([(i / 4) % width, Math.floor(i / 4 / width)]);
+                        const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+                        return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+                    };
+                    const thumb = drawn((r, g, b) => r > 200 && g < 60 && b < 60);
+                    const edge = drawn((r, g, b) => b > 200 && r < 60 && g < 60);
+                    const px = (n) => n / devicePixelRatio;
+                    return { right: px(edge.right - thumb.right), width: px(thumb.right - thumb.left + 1), top: px(thumb.top - edge.top), bottom: px(edge.bottom - thumb.bottom) };
+                }, [...png]);
+            };
+            const scroll = (part) => box.evaluate((el, part) => { el.scrollTop = part * (el.scrollHeight - el.clientHeight); }, part);
+            await scroll(0);
+            const start = await red();
+            await scroll(1);
+            const end = await red();
+            // 4px and the border's 1px, give or take the rounding to screen pixels.
+            for (const [name, clear] of Object.entries({ "at the side": start.right, "at the top": start.top, "at the bottom": end.bottom })) {
+                expect(Math.abs(clear - 5), `${name}: ${clear}px`).toBeLessThanOrEqual(1.01);
+            }
+            expect(Math.abs(start.width - 6), `${start.width}px wide`).toBeLessThanOrEqual(1);
+            expect(end.top).toBeGreaterThan(start.top + 20);
+        });
     });
 }
 

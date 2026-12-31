@@ -353,6 +353,251 @@ test("the drop zone browses from anywhere in the box, once from its button, and 
     ]);
 });
 
+/** The demo's Queue emptied from the menu, so its drop zone is in its list box's place. */
+async function emptyQueue(demo, main) {
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
+    await expect(main.locator("#queue-box > .kit-drop-zone")).toBeVisible();
+}
+
+/** Wait for the page to be laid out and drawn again. */
+const nextFrame = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+const rect = (page, selector) => page.locator(selector).first().evaluate((element) => element.getBoundingClientRect().toJSON());
+
+const SIZES = [[1100, 780], [760, 600], [480, 400]];
+
+for (const [width, height] of SIZES) {
+    test(`a list box scrolls inside, and what's above it stays put; empty, the drop zone is in its place: ${width} x ${height}`, async ({ demo }) => {
+        const main = await demo.mainWindow();
+        await (await demo.app.browserWindow(main)).evaluate((win, [width, height]) => win.setSize(width, height), [width, height]);
+        await main.getByRole("button", { name: "Queue", exact: true }).click();
+        await nextFrame(main);
+        const view = main.locator(".app-content");
+        const box = main.locator("#queue-box");
+        const still = async () => [await rect(main, "#queue-view h2"), await rect(main, "#queue-view .kit-bulk-bar"), await rect(main, "#queue-box")];
+
+        // The view doesn't scroll, the box does, down to the view's bottom.
+        expect(await view.evaluate((el) => [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth])).toEqual([0, 0]);
+        expect(await box.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth - el.clientWidth])).toEqual([true, 0]);
+        // As much room beside the scrollbar as on the left.
+        const [inBox, grid] = [await box.evaluate((el) => el.getBoundingClientRect().left + el.clientLeft + el.clientWidth), await rect(main, "#queue")];
+        expect(inBox - grid.right).toBeCloseTo(12, 0);
+        const before = await still();
+        const { bottom } = await rect(main, ".app-content");
+        expect(before[2].bottom).toBeCloseTo(bottom - 4, 0);
+        const card = await rect(main, "#queue .kit-card");
+        await box.evaluate((el) => { el.scrollTop = 1e6; });
+        await nextFrame(main);
+        expect((await rect(main, "#queue .kit-card")).top).toBeLessThan(card.top - 50);
+        expect(await still()).toEqual(before);
+
+        // Empty: the dashed zone is the box, with no other round it.
+        await emptyQueue(demo, main);
+        await nextFrame(main);
+        expect(await rect(main, "#queue-box > .kit-drop-zone")).toEqual(await rect(main, "#queue-box"));
+        expect(await box.evaluate((el) => [getComputedStyle(el).borderTopWidth, el.scrollHeight - el.clientHeight])).toEqual(["0px", 0]);
+        const empty = await rect(main, "#queue-box");
+        expect([empty.left, empty.right, empty.bottom]).toEqual([before[2].left, before[2].right, before[2].bottom]);
+        expect(await view.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    });
+}
+
+test("a list box leaves room for a bar under it; in a window too short for both, the view scrolls", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const win = await demo.app.browserWindow(main);
+    await win.evaluate((win) => win.setSize(760, 600));
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await main.evaluate(() => {
+        const bar = window.kit.ui.actionBar({ run: { label: "Convert", onClick() {} }, abort: { onClick() {} } });
+        bar.element.id = "under";
+        document.getElementById("queue-box").after(bar.element);
+    });
+    await nextFrame(main);
+    const view = main.locator(".app-content");
+    expect(await view.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    expect((await rect(main, "#under")).bottom).toBeLessThanOrEqual((await rect(main, ".app-content")).bottom);
+    expect((await rect(main, "#queue-box")).bottom).toBeLessThanOrEqual((await rect(main, "#under")).top);
+    await win.evaluate((win) => { win.setMinimumSize(480, 300); win.setSize(480, 300); });
+    await expect.poll(() => view.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect((await rect(main, "#queue-box")).height).toBeCloseTo(112, 0);
+
+    // Empty, the drop zone is whole, its button too, and the view scrolls to it.
+    await emptyQueue(demo, main);
+    expect(await main.locator("#queue-box").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect(await view.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    const [zone, button] = [await rect(main, "#queue-box > .kit-drop-zone"), await rect(main, "#queue-box .kit-drop-zone button")];
+    expect(button.bottom).toBeLessThan(zone.bottom);
+    expect(zone.bottom).toBeLessThanOrEqual((await rect(main, "#queue-box")).bottom + 0.5);
+});
+
+test("beside a side panel, a list box scrolls inside when each element down to it passes the height on, as the docs say", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await main.evaluate(() => {
+        const [view, box] = ["queue-view", "queue-box"].map((id) => document.getElementById(id));
+        const pass = "display: flex; flex: 1 1 auto; min-height: 0;";
+        view.style.cssText = `${pass} flex-direction: column`;
+        const row = Object.assign(document.createElement("div"), { id: "row", style: pass });
+        box.replaceWith(row);
+        row.append(box, Object.assign(document.createElement("aside"), { style: "flex: 0 0 60px" }));
+    });
+    await nextFrame(main);
+    expect(await main.locator(".app-content").evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    expect(await main.locator("#queue-box").evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect((await rect(main, "#queue-box")).bottom).toBeCloseTo((await rect(main, ".app-content")).bottom - 4, 0);
+});
+
+for (const scale of [1, 1.25, 1.5]) {
+    test.describe(`a list box at ${scale * 100}% scaling`, () => {
+        test.use({ demoSwitches: [`--force-device-scale-factor=${scale}`] });
+
+        test("its own border turns dashed in the accent while files are over its area, and nothing moves; a drop on what's above it counts", async ({ demo }) => {
+            const main = await demo.mainWindow();
+            await main.emulateMedia({ reducedMotion: "reduce" });
+            await main.getByRole("button", { name: "Queue", exact: true }).click();
+            const { dir } = await filesFromDisk(main, ["a.mp4"]);
+            const look = () => main.locator("#queue-box").evaluate((box) => {
+                const style = getComputedStyle(box);
+                return { line: `${style.outlineWidth} ${style.outlineStyle}`, border: style.borderTopColor, wash: style.backgroundColor };
+            });
+            const places = () => main.evaluate(() => [
+                ...[...document.querySelectorAll("#queue-view, #queue-view *")].map((el) => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].join(); }),
+                ...["clientWidth", "clientHeight", "scrollHeight", "scrollTop"].map((name) => document.getElementById("queue-box")[name]),
+            ]);
+            try {
+                const count = await main.locator("#queue .kit-card").count();
+                for (const scrolled of [0, 0.5]) {
+                    await main.locator("#queue-box").evaluate((el, part) => { el.scrollTop = part * (el.scrollHeight - el.clientHeight); }, scrolled);
+                    await nextFrame(main);
+                    const [plain, before] = [await look(), await places()];
+                    expect(plain.line).toContain("none");
+                    await dropOn(main, "#queue .kit-card", { leaveFirst: true });
+                    await nextFrame(main);
+                    // The wash is the one with a transition, however short.
+                    await expect.poll(async () => (await look()).wash).not.toBe(plain.wash);
+                    const lit = await look();
+                    expect(lit.line).toMatch(/^(2|1\.\d+)px dashed$/);
+                    expect(lit.border).toBe("rgba(0, 0, 0, 0)");
+                    expect(await places()).toEqual(before);
+                    await main.evaluate(() => {
+                        const transfer = new DataTransfer();
+                        transfer.items.add(new File(["x"], "a.txt"));
+                        document.querySelector("#queue .kit-card").dispatchEvent(new DragEvent("dragleave", { bubbles: true, dataTransfer: transfer }));
+                    });
+                    await expect.poll(look).toEqual(plain);
+                }
+                await dropOn(main, "#queue-view .kit-bulk-bar");
+                await expect(main.locator("#queue .kit-card")).toHaveCount(count + 1);
+                await emptyQueue(demo, main);
+                await dropOn(main, "#queue-view h2", { leaveFirst: true });
+                // One line: the zone's, not the box's round it.
+                expect((await look()).line).toContain("none");
+                await dropOn(main, "#queue-box > .kit-drop-zone");
+                await expect(main.getByRole("group", { name: "a.mp4" })).toBeVisible();
+                await expect(main.locator("#queue-box > .kit-drop-zone")).toBeHidden();
+            } finally {
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        });
+    });
+}
+
+test("a list box is lit no more once the files leave, though what they were over has been taken out of the page", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    const area = main.locator("#queue-view");
+    const fire = (type, selector) => main.evaluate(([type, selector]) => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(["x"], "a.txt"));
+        document.querySelector(selector).dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, [type, selector]);
+    await fire("dragenter", "#queue .kit-card .kit-card-name");
+    await expect(area).toHaveClass(/drag-over/);
+    // From a child back onto what it's in: the child's dragleave comes last, and passes through that too.
+    await fire("dragenter", "#queue .kit-card");
+    await fire("dragleave", "#queue .kit-card .kit-card-name");
+    await expect(area).toHaveClass(/drag-over/);
+    await fire("dragenter", "#queue .kit-card .kit-card-name");
+    await fire("dragleave", "#queue .kit-card");
+    await expect(area).toHaveClass(/drag-over/);
+    // Redrawn under the files: the browser says they're over what's there now, and its dragleave goes to what's gone.
+    await main.evaluate(() => document.querySelector("#queue .kit-card .kit-card-name").remove());
+    await fire("dragenter", "#queue .kit-card");
+    await expect(area).toHaveClass(/drag-over/);
+    await fire("dragleave", "#queue .kit-card");
+    await expect(area).not.toHaveClass(/drag-over/);
+    // Or they leave the window first, and only what's gone is told.
+    await fire("dragenter", "#queue .kit-card");
+    await expect(area).toHaveClass(/drag-over/);
+    await main.evaluate(() => {
+        const card = document.querySelector("#queue .kit-card");
+        card.remove();
+        card.dispatchEvent(new DragEvent("dragleave", { bubbles: true, dataTransfer: new DataTransfer() }));
+    });
+    await expect(area).not.toHaveClass(/drag-over/);
+});
+
+test("emptied under its open Advanced Options, the demo's Queue takes Apply without a fault", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    const faults = [];
+    main.on("pageerror", (error) => faults.push(error.message));
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    await main.getByRole("group", { name: "printer-manual.pdf", exact: true }).getByRole("button", { name: "Advanced Options" }).click();
+    await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
+    await expect(main.locator("#queue .kit-card")).toHaveCount(0);
+    await main.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(main.locator("dialog[open]")).toHaveCount(0);
+    await nextFrame(main);
+    expect(faults).toEqual([]);
+});
+
+test("axe finds nothing in a list box while files are over it, in both themes", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Queue", exact: true }).click();
+    const { dir } = await filesFromDisk(main, ["a.mp4"]);
+    try {
+        await dropOn(main, "#queue .kit-card", { leaveFirst: true });
+        await expect(main.locator("#queue-view")).toHaveClass(/drag-over/);
+        const found = [];
+        for (const theme of ["light", "dark"]) {
+            await demo.useTheme(main, theme);
+            await settled(main);
+            found.push(...(await violations(main)).map((line) => `${theme}: ${line}`));
+        }
+        expect(found).toEqual([]);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test("axe finds nothing in an empty list box, its zone at rest and lit, in both themes; Select Files has its ring", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await emptyQueue(demo, main);
+    const { dir } = await filesFromDisk(main, ["a.mp4"]);
+    try {
+        const found = [];
+        for (const lit of [false, true]) {
+            if (lit) await dropOn(main, "#queue-view", { leaveFirst: true });
+            for (const theme of ["light", "dark"]) {
+                await demo.useTheme(main, theme);
+                await main.mouse.move(0, 0);
+                await settled(main);
+                found.push(...(await violations(main)).map((line) => `${theme}: ${line}`));
+            }
+        }
+        await main.getByRole("button", { name: "Select Files" }).focus();
+        await main.keyboard.press("Shift+Tab");
+        await main.keyboard.press("Tab");
+        const stop = await focused(main);
+        expect(stop.name).toBe("Select Files");
+        found.push(ringProblem(stop));
+        expect(found.filter(Boolean)).toEqual([]);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
 // -- Keys ------------------------------------------------------------------------------
 
 test("kit.keys: isTyping() knows a text field from a checkbox or a select, and onKey() stays out of typing, prompts and other views", async ({ demo }) => {
