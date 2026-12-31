@@ -221,8 +221,8 @@ for (const scale of [1, 1.25, 1.5, 1.75]) {
             await main.emulateMedia({ reducedMotion: "reduce" });
             const box = await reach(main);
             await expect.poll(() => box.evaluate((el) => el.scrollHeight > el.clientHeight + 40)).toBe(true);
-            // Only the thumb is red.
-            await box.evaluate((el) => { el.style.setProperty("--scrollbar-thumb", "#f00"); el.style.borderColor = "#00f"; });
+            // Only the thumb is red, on a box that's blue to its edges.
+            await box.evaluate((el) => { el.style.setProperty("--scrollbar-thumb", "#f00"); el.style.borderColor = "#00f"; el.style.backgroundColor = "#00f"; });
             await main.mouse.move(0, 0);
             const red = async () => {
                 const png = await box.screenshot({ animations: "disabled" });
@@ -233,11 +233,17 @@ for (const scale of [1, 1.25, 1.5, 1.75]) {
                     // The bar's part of the box: nothing in the content counts.
                     const from = image.width - Math.round(14 * devicePixelRatio);
                     const { data, width } = context.getImageData(from, 0, image.width - from, image.height);
-                    const at = [];
-                    for (let i = 0; i < data.length; i += 4) if (data[i] > 200 && data[i + 1] < 60 && data[i + 2] < 60) at.push([(i / 4) % width, Math.floor(i / 4 / width)]);
-                    const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+                    // Where a colour is drawn. The picture can have a row or two past the box's own edge, so the thumb's distances are from the blue.
+                    const drawn = (is) => {
+                        const at = [];
+                        for (let i = 0; i < data.length; i += 4) if (is(data[i], data[i + 1], data[i + 2])) at.push([(i / 4) % width, Math.floor(i / 4 / width)]);
+                        const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+                        return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+                    };
+                    const thumb = drawn((r, g, b) => r > 200 && g < 60 && b < 60);
+                    const edge = drawn((r, g, b) => b > 200 && r < 60 && g < 60);
                     const px = (n) => n / devicePixelRatio;
-                    return { left: px(Math.min(...xs)), right: px(width - 1 - Math.max(...xs)), width: px(Math.max(...xs) - Math.min(...xs) + 1), top: px(Math.min(...ys)), bottom: px(image.height - 1 - Math.max(...ys)) };
+                    return { right: px(edge.right - thumb.right), width: px(thumb.right - thumb.left + 1), top: px(thumb.top - edge.top), bottom: px(edge.bottom - thumb.bottom) };
                 }, [...png]);
             };
             const scroll = (part) => box.evaluate((el, part) => { el.scrollTop = part * (el.scrollHeight - el.clientHeight); }, part);
@@ -245,9 +251,9 @@ for (const scale of [1, 1.25, 1.5, 1.75]) {
             const start = await red();
             await scroll(1);
             const end = await red();
-            // Give or take the rounding to screen pixels, of the box and of the picture of it.
+            // Give or take the rounding to screen pixels, of the box and of the thumb.
             for (const [where, drawn] of Object.entries({ "at the side": start.right, "at the top": start.top, "at the bottom": end.bottom })) {
-                expect(Math.abs(drawn - clear), `${where}: ${drawn}px`).toBeLessThanOrEqual(1.5);
+                expect(Math.abs(drawn - clear), `${where}: ${drawn}px`).toBeLessThanOrEqual(1.25);
             }
             expect(Math.abs(start.width - 6), `${start.width}px wide`).toBeLessThanOrEqual(1);
             expect(end.top).toBeGreaterThan(start.top + 10);
