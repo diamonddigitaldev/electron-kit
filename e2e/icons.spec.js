@@ -270,8 +270,9 @@ for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
                     action?.style.setProperty("text-decoration", "none");
                 }
             });
-            // A font's capitals can sit off the middle of their line, and what a runner on Linux falls back to is out by
-            // more than half a pixel. So there it's a usual font, which Playwright installs.
+            // Text is drawn on whole screen pixels from its font's own measurements, so the odd font is rounded the other way
+            // from the icons: the one a Linux runner falls back to is 0.6px out at 125%. Ubuntu, Noto Sans, DejaVu Sans and
+            // Liberation Sans are level at each scaling, so on Linux it's the one of them that Playwright installs.
             if (process.platform === "linux") await main.addStyleTag({ content: '.toast-note { font-family: "Liberation Sans"; }' });
             const most = process.platform === "win32" ? 0.25 : LEVEL;
             const uneven = [];
