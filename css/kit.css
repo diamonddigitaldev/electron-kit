@@ -354,7 +354,7 @@ textarea,
    L turned to 90° with no width left for its short stroke. So a tick and a
    dash turn into each other, and either springs up from nothing. Emptied, the
    box keeps the shape it had until that has shrunk away, then waits as a dash,
-   unseen. */
+   unseen (kit.js gives a tick the page puts there its own shape at once). */
 .form-check-input[type="checkbox"]:not([role="switch"]) {
     position: relative;
     background-image: none;
@@ -398,7 +398,7 @@ textarea,
    right borders, so revealing the L from its bottom-left corner rightward,
    then upward, draws it. kit.js marks the box (data-kit-tick) when it's
    ticked and clears the mark once the tick is drawn, so a box checked by the
-   page, or shown again, has its tick already there. A dash isn't wiped away
+   page has its tick spring up, and one shown again has it already there. A dash isn't wiped away
    to draw one: it turns into the tick, as above. Unticking still shrinks it
    away with the spring. */
 .form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked:not(:indeterminate)::after {

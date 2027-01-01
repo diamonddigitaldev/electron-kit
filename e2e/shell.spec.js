@@ -482,10 +482,38 @@ test("a tick box's dash and tick turn into each other, and either grows from not
     }
     // Half ticked while a person's tick is still being drawn, the mark asking for the drawing goes too.
     await change("dash", "empty", 0);
-    await box.evaluate((el) => el.click());
-    await expect(box).toHaveAttribute("data-kit-tick", "draw");
-    await box.evaluate((el) => { el.indeterminate = true; });
+    expect(await box.evaluate(async (el) => {
+        el.click();
+        // A frame on, so the drawing has begun.
+        await new Promise(requestAnimationFrame);
+        const asked = el.dataset.kitTick;
+        el.indeterminate = true;
+        return asked;
+    })).toBe("draw");
     await expect(box).not.toHaveAttribute("data-kit-tick");
+    // And when the app half ticks it in its own change handler, before any of it is drawn.
+    await change("dash", "empty", 0);
+    await box.evaluate((el) => {
+        el.addEventListener("change", () => { el.indeterminate = true; }, { once: true });
+        el.click();
+    });
+    await expect(box).not.toHaveAttribute("data-kit-tick");
+
+    // Ticked by the app, an empty box's tick is a tick for as long as it's seen, whatever it was before.
+    const seen = await box.evaluate(async (el) => {
+        Object.assign(el, { checked: false, indeterminate: false });
+        el.getAnimations({ subtree: true }).forEach((a) => a.finish());
+        el.checked = true;
+        const frames = [];
+        do {
+            await new Promise(requestAnimationFrame);
+            const { scale, rotate } = getComputedStyle(el, "::after");
+            frames.push({ scale: Number(scale), rotate: parseFloat(rotate) });
+        } while (frames.at(-1).scale !== 1 || frames.length < 3);
+        return frames;
+    });
+    expect(seen.filter(({ scale, rotate }) => scale > 0.1 && rotate !== 45)).toEqual([]);
+    expect(seen.at(-1)).toEqual({ scale: 1, rotate: 45 });
 
     // Under reduced motion, each is there at once.
     await main.emulateMedia({ reducedMotion: "reduce" });

@@ -3374,13 +3374,32 @@
 
     document.addEventListener("change", (event) => {
         if (!isCheckbox(event.target)) return;
+        const box = event.target;
         // The change is only now being drawn, so this is still what the box showed before it.
-        if (event.target.checked && getComputedStyle(event.target, "::after").scale === "0") event.target.dataset.kitTick = "draw";
-        else delete event.target.dataset.kitTick;
+        if (!box.checked || getComputedStyle(box, "::after").scale !== "0") {
+            delete box.dataset.kitTick;
+            return;
+        }
+        box.dataset.kitTick = "draw";
+        // Once the app's own handlers have run: one may have emptied or half ticked the box, so nothing is
+        // being drawn. A drawing cut short later, by either or by being hidden, rejects its finished.
+        requestAnimationFrame(async () => {
+            const drawing = box.getAnimations({ subtree: true }).find((a) => a.animationName === "kit-tick-draw");
+            await drawing?.finished.catch(() => {});
+            delete box.dataset.kitTick;
+        });
     }, true);
-    // Cut short too: the box was emptied, half ticked or hidden while its tick was being drawn.
-    for (const over of ["animationend", "animationcancel"]) document.addEventListener(over, (event) => {
-        if (event.animationName === "kit-tick-draw" && isCheckbox(event.target)) delete event.target.dataset.kitTick;
+
+    // An empty box waits in the dash's shape (kit.css), so a tick its page puts
+    // there would grow as a dash that turns into one. Its shape is given to it
+    // at once instead, while it's still too small to see, and it only grows.
+    document.addEventListener("transitionrun", (event) => {
+        const box = event.target;
+        if (event.propertyName !== "scale" || event.pseudoElement !== "::after" || !isCheckbox(box) || !box.checked || box.indeterminate) return;
+        const moving = box.getAnimations({ subtree: true }).filter((a) => a.effect.pseudoElement === "::after");
+        const growing = moving.find((a) => a.transitionProperty === "scale");
+        if (growing?.effect.getKeyframes()[0].scale !== "0") return;
+        for (const a of moving) if (a !== growing) a.finish();
     }, true);
 
     window.kit = {
