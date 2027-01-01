@@ -1047,6 +1047,12 @@ textarea,
     margin: 0;
 }
 
+/* One length in every app, however wide the card: the channel's select's. */
+.update-progress {
+    width: 16rem;
+    max-width: 100%;
+}
+
 .update-progress[hidden] {
     display: none;
 }

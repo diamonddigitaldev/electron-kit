@@ -451,8 +451,10 @@ test("under forced colours the scrollbar's thumb keeps its gap clear, in the con
     }]);
 });
 
-test("the Update tab's cards fill the pane: nothing on a Settings tab caps its width but the channel's select", () => {
+test("the Update tab's cards fill the pane: nothing on a Settings tab caps its width but the channel's select, and the download's bar is as long", () => {
     assert.deepEqual(rule(".update-tab"), { display: "flex", "flex-direction": "column", gap: "1rem" });
     const capped = KIT_RULES.filter((r) => /settings|update|credits/.test(r.selector) && Object.hasOwn(r.declarations, "max-width"));
-    assert.deepEqual(capped.map((r) => [r.selector, r.declarations["max-width"]]), [[".update-channel", "16rem"]]);
+    assert.deepEqual(capped.map((r) => [r.selector, r.declarations["max-width"]]), [[".update-progress", "100%"], [".update-channel", "16rem"]]);
+    // One length, and never past the card in a narrow window.
+    assert.equal(rule(".update-progress").width, "16rem");
 });

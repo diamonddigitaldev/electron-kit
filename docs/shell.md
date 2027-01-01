@@ -169,7 +169,7 @@ kit's thin scrollbar ([Theming](theming.md#scrollbars)).
 while a check or download runs, or with no updater; busy, "Checking…" with a spinner, while a check runs, however
 it was started, through `kit.ui.busy()`) and, when there's an update to download, `Download
 Update` beside it. While an update downloads, a bar in the accent (`kit.ui.progress()`) shows under the
-status line; it goes the moment the download finishes or fails, never fading or left at 100%. Once an update
+status line, 16rem long or as wide as a narrower card; it goes the moment the download finishes or fails, never fading or left at 100%. Once an update
 has downloaded, **`Restart Now`** takes `Check for Updates`' place (and the focus, if it had it): it installs
 the update at once, silently, and starts the new version, "Restarting…" while it does (its label comes back if the
 app is still open). If the app passes `busy`, a function returning

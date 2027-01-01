@@ -759,6 +759,43 @@ test("a toast slides in and out over --dur-state, at once under reduced motion, 
     expect(opacity).toBe("1");
 });
 
+test("the download's bar is one length in a wide window, and ends with the card's text in a narrow one; other bars fill their place", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await openUpdate(main);
+    await push(demo, { state: "downloading", version: "1.1.0", percent: 62, dot: true });
+    await expect(main.locator(".update-progress")).toBeVisible();
+    const win = await demo.app.browserWindow(main);
+    /** The bar's width and its card's, inside the padding, in a page this wide. */
+    const widths = async (width) => {
+        await win.evaluate((w, width) => {
+            w.setMinimumSize(200, 200);
+            w.setContentSize(width, 600);
+        }, width);
+        await expect.poll(() => main.evaluate(() => window.innerWidth)).toBe(width);
+        return main.evaluate(() => ({
+            bar: document.querySelector(".update-progress").getBoundingClientRect().width,
+            card: document.querySelector(".update-status").getBoundingClientRect().width,
+        }));
+    };
+    for (const width of [1200, 800]) {
+        const { bar, card } = await widths(width);
+        expect(bar, `${width}px`).toBe(256);
+        expect(card, `${width}px`).toBeGreaterThan(256);
+    }
+    const narrow = await widths(440);
+    expect(narrow.card).toBeLessThan(256);
+    expect(narrow.bar).toBeCloseTo(narrow.card, 1);
+
+    // kit.ui.progress() anywhere else is as wide as what it's in.
+    expect(await main.evaluate(() => {
+        const { element } = window.kit.ui.progress({ label: "Another" });
+        const box = Object.assign(document.createElement("div"), { style: "width: 400px" });
+        box.append(element);
+        document.body.append(box);
+        return element.getBoundingClientRect().width;
+    })).toBe(400);
+});
+
 test("axe finds nothing on the Update tab downloading or ready to restart, in both themes", async ({ demo }) => {
     const main = await demo.mainWindow();
     await openUpdate(main);
