@@ -346,4 +346,24 @@ test("the demo's Bulk Edit shows where the uploads differ, and Apply sets only w
     await open();
     await expect(dialog.getByRole("switch", { name: "Allow Fallback" })).toBeChecked();
     await expect(downloads).toHaveAttribute("placeholder", "(Mixed)");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    // Numbers that differ beside one unit: another unit needs a number, and the unit they had is "(Mixed)" again.
+    await card("receipts.csv").getByRole("button", { name: "Advanced Options" }).click();
+    await lifetime.fill("2");
+    await apply.click();
+    await open();
+    await expect(unit).toHaveValue("days");
+    for (const typed of ["", "5"]) {
+        await lifetime.fill(typed);
+        await unit.selectOption("hours");
+        await lifetime.fill("");
+        await expect(lifetime, `typed "${typed}"`).toHaveAccessibleDescription("Enter a lifetime of more than 0.");
+        await expect(apply).toBeDisabled();
+        await unit.selectOption("days");
+        await expect(lifetime, `typed "${typed}"`).toHaveAttribute("placeholder", "(Mixed)");
+        await expect(apply).toBeEnabled();
+    }
+    await apply.click();
+    await expect(card("receipts.csv").locator(".kit-card-settings")).toHaveText("2 Days · 1 Download");
 });
