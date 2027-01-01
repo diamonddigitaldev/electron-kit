@@ -84,6 +84,8 @@ const kit = require("@diamonddigitaldev/electron-kit/main").start({
             } },
             // To see its drop zone, which fills the empty view.
             { label: "Empty Queue", click: () => kit.windows.main()?.webContents.send("demo:empty-queue") },
+            // A form with a required field: its button is off until there's something in it.
+            { label: "Add Server", click: () => kit.windows.main()?.webContents.send("demo:add-server") },
             { label: "Show Sample Player", click: () => kit.windows.main()?.loadFile(path.join(__dirname, "player.html")) },
             // Whoever asks for full screen, the kit's frame follows.
             { label: "Full Screen", accelerator: "F11", role: "togglefullscreen" },
