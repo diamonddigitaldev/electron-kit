@@ -3363,8 +3363,8 @@
     //
     // A checkbox a person ticks has its tick drawn (kit.css, kit-tick-draw).
     // The mark that asks for it is set on the change a person makes, and
-    // cleared once the tick is drawn: a box checked by the page, or shown again
-    // after being hidden, has its tick there already rather than drawn again.
+    // cleared once the tick is drawn: one the page puts there springs up instead,
+    // and a box shown again after being hidden has its tick there already.
     // It's drawn on an empty box only. A dash turns into the tick instead, and
     // one still shrinking away springs back (kit.css).
 
