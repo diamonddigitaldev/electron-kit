@@ -349,7 +349,12 @@ textarea,
     border-color: var(--accent);
 }
 
-/* The tick: an L turned 45°, which springs up from nothing when checked. */
+/* The tick is an L turned 45°, its strokes the bottom and right borders. The
+   dash of a half-ticked box is the tick's long stroke alone, lying flat: the
+   L turned to 90° with no width left for its short stroke. So a tick and a
+   dash turn into each other, and either springs up from nothing. Emptied, the
+   box keeps the shape it had until that has shrunk away, then waits as a dash,
+   unseen (kit.js gives a tick the page puts there its own shape at once). */
 .form-check-input[type="checkbox"]:not([role="switch"]) {
     position: relative;
     background-image: none;
@@ -360,16 +365,32 @@ textarea,
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 0.3em;
+    width: 0;
     height: 0.56em;
     border: solid var(--accent-contrast);
     border-width: 0 0.14em 0.14em 0;
-    transform: translate(-50%, -60%) rotate(45deg) scale(0);
-    transition: transform var(--dur-state) var(--ease-spring);
+    translate: -50% -50%;
+    rotate: 90deg;
+    scale: 0;
+    transition: scale var(--dur-state) var(--ease-spring),
+                rotate var(--dur-state) step-end,
+                translate var(--dur-state) step-end,
+                width var(--dur-state) step-end;
 }
 
-.form-check-input[type="checkbox"]:not([role="switch"]):checked::after {
-    transform: translate(-50%, -60%) rotate(45deg) scale(1);
+.form-check-input[type="checkbox"]:not([role="switch"]):checked::after,
+.form-check-input[type="checkbox"]:not([role="switch"]):indeterminate::after {
+    scale: 1;
+    transition: scale var(--dur-state) var(--ease-spring),
+                rotate var(--dur-state) var(--ease-spring),
+                translate var(--dur-state) var(--ease-standard),
+                width var(--dur-state) var(--ease-standard);
+}
+
+.form-check-input[type="checkbox"]:not([role="switch"]):checked:not(:indeterminate)::after {
+    width: 0.3em;
+    translate: -50% -60%;
+    rotate: 45deg;
 }
 
 /* Ticked by a person, the tick is drawn as a pen would: its short stroke
@@ -377,9 +398,10 @@ textarea,
    right borders, so revealing the L from its bottom-left corner rightward,
    then upward, draws it. kit.js marks the box (data-kit-tick) when it's
    ticked and clears the mark once the tick is drawn, so a box checked by the
-   page, or shown again, has its tick already there. Unticking still shrinks
-   it away with the spring above. */
-.form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked::after {
+   page has its tick spring up, and one shown again has it already there. A dash isn't wiped away
+   to draw one: it turns into the tick, as above. Unticking still shrinks it
+   away with the spring. */
+.form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked:not(:indeterminate)::after {
     transition: none;
     animation: kit-tick-draw var(--dur-default) var(--ease-standard) both;
 }
@@ -390,19 +412,14 @@ textarea,
     100% { clip-path: inset(0 0 0 0); }
 }
 
-/* Neither: a bar across the middle. */
-.form-check-input[type="checkbox"]:not([role="switch"]):indeterminate::after {
-    width: 0.56em;
-    height: 0;
-    border-width: 0 0 0.14em;
-    transform: translate(-50%, -50%) scale(1);
-}
-
 /* The switch: a knob that slides across with a little overshoot, and
    stretches toward where it's going while pressed. */
 .form-switch .form-check-input {
     position: relative;
     background-image: none;
+    /* Again, as Bootstrap's own transition for a switch outranks the one above. */
+    transition: background-color var(--dur-state) var(--ease-standard),
+                border-color var(--dur-state) var(--ease-standard);
 }
 
 .form-switch .form-check-input::before {
@@ -436,6 +453,51 @@ textarea,
 /* A switch doesn't shrink when pressed: its knob stretches instead. */
 .form-switch .form-check-input:active {
     transform: none;
+}
+
+/* Mixed (switchField()'s "mixed"): the things it sets differ, so it's neither
+   on nor off. It has a dash like a half-ticked box's, which is the knob itself,
+   waiting in the middle and clipped to the dash, so the checkbox's own isn't
+   drawn. It holds still while pressed. The first press opens the dash into
+   the knob, which then slides to on as any switch's does. */
+.form-switch .form-check-input:indeterminate::before {
+    width: calc(1em - 6px);
+    background-color: var(--accent-contrast);
+    clip-path: inset(calc(50% - 0.07em) calc(50% - 0.28em) round 0);
+    transform: translate(0.5em, -50%);
+}
+
+.form-switch .form-check-input:indeterminate::after {
+    content: none;
+}
+
+.form-switch .form-check-input.kit-from-mixed::before {
+    clip-path: inset(0 0 round 1em);
+    transition: clip-path var(--dur-micro) var(--ease-standard),
+                transform var(--dur-state) var(--ease-spring) var(--dur-micro),
+                width var(--dur-micro) var(--ease-standard);
+}
+
+/* Under forced colours (Windows' contrast themes), every background is drawn
+   the same, which would hide the knob and the fill. The controls opt out, and
+   take the contrast theme's own colours: its highlight where they're on.
+   [type] is there to outrank a card's and the bulk bar's own box. */
+@media (forced-colors: active) {
+    .form-check-input[type] {
+        --bs-secondary-color: ButtonText;
+        --bs-form-check-bg: ButtonFace;
+        --accent: Highlight;
+        --accent-contrast: HighlightText;
+        --accent-text: Highlight;
+        forced-color-adjust: none;
+    }
+
+    .form-check-input[type]:disabled {
+        --bs-secondary-color: GrayText;
+        --accent: GrayText;
+        --accent-contrast: Canvas;
+        opacity: 1;
+    }
 }
 
 /* -- Focus rings --------------------------------------------------------------
@@ -997,6 +1059,12 @@ textarea,
 .update-status {
     min-height: 1.5em;
     margin: 0;
+}
+
+/* One length in every app, however wide the card: the channel's select's. */
+.update-progress {
+    width: 16rem;
+    max-width: 100%;
 }
 
 .update-progress[hidden] {

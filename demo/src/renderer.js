@@ -252,7 +252,7 @@ function transfer(spec) {
         onRemove: () => removeFromQueue(card),
         route: { label: upload ? "To" : "Save to", control: upload ? [select, access.element] : select },
     });
-    item.options = { lifetime: { value: 7, unit: "days" }, downloads: 10 };
+    item.options = spec.options ?? { lifetime: { value: 7, unit: "days" }, downloads: 10, fallback: false };
     item.send = (server) => {
         item.server = server;
         select.value = server;
@@ -379,7 +379,7 @@ function fillQueue() {
         conversion({ icon: "movie", name: "talk.mov", from: "MOV", target: "mp4", meta: "3840×2160 · 41:07 · 6.2 GB", settings: "H.265 · CRF 26", state: "running", percent: 62 }),
         transfer({ icon: "upload_file", name: "quarterly-report.pdf", server: "drop", meta: "2.4 MB", state: "done", link: "https://drop.example.com/f5aa7a2f-c0de" }),
         conversion({ icon: "audio_file", name: "interview.wav", from: "WAV", target: "mp3", meta: "48 kHz · 12:30 · 126 MB", state: "failed" }),
-        transfer({ icon: "upload_file", name: "receipts.csv", server: "drop", meta: "22 KB", state: "queued" }),
+        transfer({ icon: "upload_file", name: "receipts.csv", server: "drop", meta: "22 KB", state: "queued", options: { lifetime: { value: 12, unit: "hours" }, downloads: 1, fallback: true } }),
         transfer({ icon: "upload_file", name: "printer-manual.pdf", server: "nas", meta: "5.2 MB", settings: { text: "Not Encrypted · Plain HTTP", tone: "warning" }, state: "ready" }),
         conversion({ icon: "image", name: "poster.png", from: "PNG", target: "webp", meta: "2400×3600 · 8.1 MB", state: "done" }),
         transfer({ icon: "file_copy", name: "38 files", server: "drop", meta: "1.2 GB · IMG_2041.jpg and 37 More", state: "running", percent: 62, files: 38, fileAt: 24 }),
@@ -393,7 +393,9 @@ function fillQueue() {
 // kit.ui.dialog() as Dropgate uses it, from an upload's Advanced Options or the
 // bar's Bulk Edit: how long the server keeps the files, and how many times
 // they can be downloaded, each row with its help line, and Apply turned off
-// while a value is more than the server allows.
+// while a value is more than the server allows. Where several uploads differ,
+// a field says "(Mixed)" and the switch shows a dash, and what's left so stays
+// as it is on each.
 
 /** What the demo's servers allow. */
 const MOST = { days: 30, downloads: 100 };
@@ -438,10 +440,13 @@ function optionsText({ lifetime, downloads }) {
     return `${lifetime.value} ${plural(lifetime.value, lifetime.unit === "days" ? "Day" : "Hour")} · ${downloads} ${plural(downloads, "Download")}`;
 }
 
-/** Advanced Options for these uploads, the first's options to start with; Apply sets them on every one. */
+/** Advanced Options for these uploads, "(Mixed)" where they differ; Apply sets what was changed on every one. */
 async function openAdvanced(cards) {
     const { countOf } = window.kit.format;
-    const [first] = cards.map((card) => items.get(card));
+    const all = cards.map((card) => items.get(card));
+    const [first] = all;
+    /** Whether the uploads differ in this option. */
+    const differ = (of) => all.some(({ options }) => of(options) !== of(first.options));
     const about = document.createElement("p");
     about.className = "kit-dialog-text";
     about.textContent = cards.length > 1 ? `For the ${countOf(cards.length, "upload")} selected.` : first.name;
@@ -458,11 +463,25 @@ async function openAdvanced(cards) {
     const lifetimeRow = formRow("advanced-lifetime", "File lifetime", group);
     const downloads = numberField(first.options.downloads, { min: 1, max: MOST.downloads });
     const downloadsRow = formRow("advanced-downloads", "Max downloads", downloads);
+    // Made once each has its value: a mixed one's is then cleared.
+    const mixedUnit = window.kit.ui.mixedField(unit, { mixed: differ((options) => options.lifetime.unit) });
+    const mixedLifetime = window.kit.ui.mixedField(lifetimeValue, { mixed: mixedUnit.mixed || differ((options) => options.lifetime.value) });
+    const mixedDownloads = window.kit.ui.mixedField(downloads, { mixed: differ((options) => options.downloads) });
+    const fallback = window.kit.ui.switchField({
+        id: "advanced-fallback",
+        label: "Allow Fallback",
+        checked: differ((options) => options.fallback) ? "mixed" : first.options.fallback,
+        help: {
+            on: "If the server can't take an upload, the next one is tried.",
+            off: "Each upload goes to its own server only.",
+            mixed: "On for some of these uploads.",
+        },
+    });
 
     const dialog = window.kit.ui.dialog({
         title: "Advanced Options",
         icon: "tune",
-        body: [about, lifetimeRow, downloadsRow],
+        body: [about, lifetimeRow, downloadsRow, fallback.element],
         actions: [
             { label: "Cancel", value: false, cancel: true },
             { label: "Apply", value: true, variant: "primary" },
@@ -471,15 +490,25 @@ async function openAdvanced(cards) {
 
     /** The whole number a field holds, or null. */
     const whole = (input) => (/^\d+$/.test(input.value.trim()) ? Number(input.value) : null);
+    // The lifetime is a number and its unit, so another unit needs a number too: the box is "(Mixed)" only beside the unit it had.
+    const lifetimesDiffer = mixedLifetime.mixed;
+    const unitAtFirst = unit.value;
+    const pairLifetime = () => {
+        // Even with a number typed: emptied later, it mustn't be "(Mixed)" beside a new unit, which would be dropped.
+        if (!lifetimesDiffer || unit.value !== unitAtFirst) mixedLifetime.set(false);
+        else if (lifetimeValue.value === "" && !lifetimeValue.validity.badInput) mixedLifetime.set(true);
+    };
+    unit.addEventListener("change", pairLifetime);
+    lifetimeValue.addEventListener("input", pairLifetime);
     /** Each help line says what the server allows, or what's wrong; Apply is off while something is. */
     function check() {
         lifetimeValue.max = String(unit.value === "days" ? MOST.days : MOST.days * 24);
         const life = whole(lifetimeValue);
         const days = life === null ? null : (unit.value === "days" ? life : life / 24);
-        const lifeWrong = life === null || life === 0 ? "Enter a lifetime of more than 0." : days > MOST.days ? `Too long: The server keeps files up to ${MOST.days} days.` : null;
+        const lifeWrong = mixedLifetime.mixed ? null : life === null || life === 0 ? "Enter a lifetime of more than 0." : mixedUnit.mixed ? "Choose a unit." : days > MOST.days ? `Too long: The server keeps files up to ${MOST.days} days.` : null;
         lifetimeRow.say(lifeWrong ?? `The server keeps files up to ${MOST.days} days.`, lifeWrong !== null);
         const n = whole(downloads);
-        const downloadsWrong = n === null || n < 1 || n > MOST.downloads ? `Enter a whole number from 1 to ${MOST.downloads}.` : null;
+        const downloadsWrong = mixedDownloads.mixed ? null : n === null || n < 1 || n > MOST.downloads ? `Enter a whole number from 1 to ${MOST.downloads}.` : null;
         downloadsRow.say(downloadsWrong ?? `The server allows up to ${MOST.downloads} downloads.`, downloadsWrong !== null);
         dialog.action(true).disabled = lifeWrong !== null || downloadsWrong !== null;
     }
@@ -488,14 +517,19 @@ async function openAdvanced(cards) {
     check();
 
     if (!await dialog.closed) return;
-    const options = { lifetime: { value: whole(lifetimeValue), unit: unit.value }, downloads: whole(downloads) };
+    // Only what was changed, or was the same on all of them.
+    const options = {
+        ...(mixedLifetime.mixed ? {} : { lifetime: { value: whole(lifetimeValue), unit: unit.value } }),
+        ...(mixedDownloads.mixed ? {} : { downloads: whole(downloads) }),
+        ...(fallback.checked === "mixed" ? {} : { fallback: fallback.checked }),
+    };
     for (const card of cards) {
         // Gone, if the Queue was emptied from the menu meanwhile.
         const item = items.get(card);
         if (!item) continue;
-        item.options = options;
+        item.options = { ...item.options, ...options };
         // A warning on the line stays: it says more than the options do.
-        if (typeof item.settings !== "object") item.settings = optionsText(options);
+        if (typeof item.settings !== "object") item.settings = optionsText(item.options);
         item.draw();
     }
 }

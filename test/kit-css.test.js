@@ -234,11 +234,11 @@ test("a ticked checkbox draws its tick, short stroke then long, timed by a token
         ["40%", "inset(75% 0 0 0)"],       // the short stroke, drawn to the corner
         ["100%", "inset(0 0 0 0)"],        // then the long one, up
     ]);
-    const drawing = rule('.form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked::after');
+    const drawing = rule('.form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked:not(:indeterminate)::after');
     assert.equal(drawing.animation, "kit-tick-draw var(--dur-default) var(--ease-standard) both");
     assert.equal(drawing.transition, "none");
     // Unticking isn't drawn: the tick shrinks away on the spring.
-    assert.equal(rule('.form-check-input[type="checkbox"]:not([role="switch"])::after').transition, "transform var(--dur-state) var(--ease-spring)");
+    assert.equal(rule('.form-check-input[type="checkbox"]:not([role="switch"])::after').transition.split(",")[0], "scale var(--dur-state) var(--ease-spring)");
 });
 
 test("the rail's active item is drawn in the accent's text shade, never its fill (every app's fill is under 3:1 on the rail in one theme)", () => {
@@ -327,14 +327,37 @@ test("the tick and the knob are drawn by the kit, spring into place, and are tim
     assert.equal(rule('.form-check-input[type="checkbox"]:not([role="switch"])')["background-image"], "none");
     assert.equal(rule(".form-switch .form-check-input")["background-image"], "none");
     const tick = rule('.form-check-input[type="checkbox"]:not([role="switch"])::after');
-    assert.match(tick.transform, /scale\(0\)$/);
-    assert.match(rule('.form-check-input[type="checkbox"]:not([role="switch"]):checked::after').transform, /scale\(1\)$/);
-    assert.equal(tick.transition, "transform var(--dur-state) var(--ease-spring)");
+    const shown = rule('.form-check-input[type="checkbox"]:not([role="switch"]):checked::after, .form-check-input[type="checkbox"]:not([role="switch"]):indeterminate::after');
+    assert.deepEqual([tick.scale, shown.scale], ["0", "1"]);
+    for (const { transition } of [tick, shown]) assert.match(transition, /^scale var\(--dur-state\) var\(--ease-spring\),/);
+    // Emptied, it keeps its shape until it has shrunk away.
+    for (const part of ["rotate", "translate", "width"]) assert.ok(tick.transition.includes(`${part} var(--dur-state) step-end`), part);
     assert.match(rule(".form-switch .form-check-input::before").transition, /^transform var\(--dur-state\) var\(--ease-spring\)/);
     // Every animated control is timed by a --dur-* token, never a literal.
     for (const { selector, declarations } of KIT_RULES.filter((r) => r.selector.includes("form-check-input"))) {
         if (declarations.transition) assert.doesNotMatch(declarations.transition.replace(/var\(--dur-[a-z]+\)/g, ""), /\d(ms|s)/, selector);
     }
+});
+
+test("a switch's background and border fade by the state token, in a rule that outranks Bootstrap's own transition for a switch", () => {
+    assert.equal(rule(".form-switch .form-check-input").transition.replace(/\s+/g, " "), "background-color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard)");
+});
+
+test("under forced colours, checkboxes and switches take the contrast theme's own colours", () => {
+    const { rules } = rulesOf(KIT_AT_RULES[FORCED_COLOURS]);
+    assert.deepEqual(rules.filter((r) => r.selector.includes("form-check-input")), [
+        {
+            selector: ".form-check-input[type]",
+            declarations: {
+                "--bs-secondary-color": "ButtonText", "--bs-form-check-bg": "ButtonFace",
+                "--accent": "Highlight", "--accent-contrast": "HighlightText", "--accent-text": "Highlight", "forced-color-adjust": "none",
+            },
+        },
+        {
+            selector: ".form-check-input[type]:disabled",
+            declarations: { "--bs-secondary-color": "GrayText", "--accent": "GrayText", "--accent-contrast": "Canvas", opacity: "1" },
+        },
+    ]);
 });
 
 test("a settings card's settings slide by the state token: hidden once shut, shown from the start of opening, and cut off only while they slide", () => {
@@ -430,8 +453,10 @@ test("under forced colours the scrollbar's thumb keeps its gap clear, in the con
     }]);
 });
 
-test("the Update tab's cards fill the pane: nothing on a Settings tab caps its width but the channel's select", () => {
+test("the Update tab's cards fill the pane: nothing on a Settings tab caps its width but the channel's select, and the download's bar is as long", () => {
     assert.deepEqual(rule(".update-tab"), { display: "flex", "flex-direction": "column", gap: "1rem" });
     const capped = KIT_RULES.filter((r) => /settings|update|credits/.test(r.selector) && Object.hasOwn(r.declarations, "max-width"));
-    assert.deepEqual(capped.map((r) => [r.selector, r.declarations["max-width"]]), [[".update-channel", "16rem"]]);
+    assert.deepEqual(capped.map((r) => [r.selector, r.declarations["max-width"]]), [[".update-progress", "100%"], [".update-channel", "16rem"]]);
+    // One length, and never past the card in a narrow window.
+    assert.equal(rule(".update-progress").width, "16rem");
 });

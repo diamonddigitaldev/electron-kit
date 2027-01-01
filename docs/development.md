@@ -71,7 +71,7 @@ Apps pin the workflow to a kit tag, so a change to it reaches them with the next
 ## Visual Tests
 
 `e2e/visual.spec.js` compares the demo's window with committed images, in
-`e2e/visual.spec.js-snapshots/`, using Playwright's `toHaveScreenshot()`. It takes 104 images:
+`e2e/visual.spec.js-snapshots/`, using Playwright's `toHaveScreenshot()`. It takes 106 images:
 
 | State | Accents | Themes |
 |---|---|---|
@@ -92,6 +92,7 @@ Apps pin the workflow to a kit tag, so a change to it reaches them with the next
 | The bottom bar with its panel open, by a click | the demo's and each app's | light and dark |
 | The Queue with a card's menu (`kit.ui.menuButton()`) open, its last choice focused by keyboard | the demo's | light and dark |
 | A form (`kit.ui.dialog()`): the demo's Advanced Options over the Queue, its first field focused | the demo's and each app's | light and dark |
+| The same form for two uploads that differ: `(Mixed)` in its fields and a dash on its switch | the demo's | light and dark |
 | A wide form with a toast over it: the demo's Choose a Frame, its slider focused by keyboard | the demo's | light and dark |
 | The Queue with a file dragged over it, the box round its cards lit; and empty, its drop zone in the box's place | the demo's | light and dark |
 | The sample player: the dock under its picture, Play focused by keyboard | the demo's and Diamond Media Player's | light and dark |
