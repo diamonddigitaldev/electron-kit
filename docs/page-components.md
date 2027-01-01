@@ -154,11 +154,23 @@ if (await dialog.closed) apply();
   `variant` (`primary`, `secondary`, `success`, `warning`, `danger`, `outline-secondary` or `outline-danger`). At
   most one is `primary`, and at most one is the `cancel: true` action. Their values are any value but `undefined`,
   each different.
+- **A required field** is one in the body with HTML's `required`. While one is empty, the primary button is off and
+  Enter does nothing. The kit does this by itself, from the moment the form opens:
+  - **Empty** means no text, only spaces, nothing chosen in a select or a group of radio buttons, or a box not ticked.
+    A wrong value isn't empty: the app says what's wrong with it. Nor is `"(Mixed)"` (`kit.ui.mixedField()`) or a
+    half-ticked box.
+  - It follows typing, a value set by the app's code, and a field added, hidden, disabled or made required while the
+    form is open. A disabled field doesn't count, nor does one that isn't shown. A read-only one does, such as a folder
+    chosen with a Browse button, and so does one in a closed settings card or `<details>`.
+  - **The button's `disabled` stays the app's.** The button is on only when the app hasn't turned it off and no required
+    field is empty, so the app checks only for wrong values. Reading `disabled` gives only what the app set; use
+    `button.matches(":disabled")` to know whether it can be pressed.
+  - A screen reader says that the field is required. Nothing on screen marks it.
 - **The ways out:** a button gives its value; Escape and the close button give the cancel action's value, or `false`
   with none. **A click on the backdrop does nothing**: what was typed is never thrown away by a stray click. `closed`
   resolves with the value, once it has faded out. If the app takes `element` out of the page itself, that's a
   cancel too.
-- **Enter in a field** (a text, number or other one-line input) presses the primary button, unless it's disabled.
+- **Enter in a field** (a text, number or other one-line input) presses the primary button, unless it's off.
   Enter in a text area is a new line, and on a button it presses that button.
 - **The focus** starts on the first field that can take it (a hidden row or a disabled field is passed over); with
   none, on the primary button, or, while that's disabled, on the last button that isn't. It goes back to what had it
@@ -167,9 +179,11 @@ if (await dialog.closed) apply();
   listen to. **`close(value)`** closes it from the app, faded out like a button press, with that value.
 - **A button that leaves it open:** an action with `close: false` doesn't close the form when it's pressed (or when
   Enter presses it). The app listens to it and calls `close(value)` once its work is done, as Add Server's Check does:
-  it checks the address, says what it found, and turns into Add Server.
+  it checks the address, says what it found, and turns into Add Server. The address is required, so there's always one
+  to check.
 
   ```js
+  address.required = true;                       // Check is off until there's an address
   const check = dialog.action("check");          // { label: "Check", value: "check", variant: "primary", close: false }
   check.addEventListener("click", async () => {
       const restore = kit.ui.busy(check, "Checking…");

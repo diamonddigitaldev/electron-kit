@@ -2524,8 +2524,14 @@ fieldset:disabled .btn.kit-menu-toggle {
     padding: 0.75rem;
 }
 
-.kit-dialog-footer > .btn {
+.kit-dialog-footer .btn {
     margin: 0.25rem;
+}
+
+/* The fieldset round a form's primary button, which the kit disables while a
+   required field is empty. Only the button is drawn. */
+.kit-dialog-primary {
+    display: contents;
 }
 
 /* note: a short line at the left of the buttons, level with them, on two even

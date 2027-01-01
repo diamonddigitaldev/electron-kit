@@ -430,6 +430,7 @@ function numberField(value, { min, max }) {
     input.min = String(min);
     input.max = String(max);
     input.step = "1";
+    input.required = true;
     input.value = String(value);
     return input;
 }
@@ -532,6 +533,38 @@ async function openAdvanced(cards) {
         if (typeof item.settings !== "object") item.settings = optionsText(item.options);
         item.draw();
     }
+}
+
+// -- Add Server ----------------------------------------------------------------------
+//
+// kit.ui.dialog() with a required field, from the menu: the kit keeps Add Server
+// off while there's no address, and the demo says what's wrong with one it can't use.
+
+async function openAddServer() {
+    const address = document.createElement("input");
+    address.type = "text";
+    address.className = "form-control form-control-sm";
+    address.placeholder = "https://drop.example.com";
+    address.required = true;
+    const row = formRow("server-address", "Server address", address);
+    const say = (wrong) => row.say(wrong ?? "Starts with https://, or http:// for a server with no HTTPS.", Boolean(wrong));
+    say();
+    address.addEventListener("input", () => say());
+
+    const dialog = window.kit.ui.dialog({
+        title: "Add Server",
+        icon: "dns",
+        body: row,
+        actions: [
+            { label: "Cancel", value: false, cancel: true },
+            { label: "Add Server", value: true, variant: "primary", close: false },
+        ],
+    });
+    dialog.action(true).addEventListener("click", () => {
+        if (/^https?:\/\/[^\s/]+/i.test(address.value.trim())) dialog.close(true);
+        else say("Enter an address such as https://drop.example.com.");
+    });
+    if (await dialog.closed) window.kit.ui.toast("Server added.", { type: "success" });
 }
 
 // -- Choose a Frame -----------------------------------------------------------------
@@ -760,6 +793,7 @@ async function init() {
 
     $("open-isolated").addEventListener("click", () => window.electronAPI.openIsolatedWindow());
     window.electronAPI.onEmptyQueue(emptyQueue);
+    window.electronAPI.onAddServer(openAddServer);
     document.body.dataset.ready = "true";
 }
 

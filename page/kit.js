@@ -1126,6 +1126,24 @@
     /** The controls a form dialog's focus can start on: its first field, by these. */
     const FIELDS = "input:not([type=hidden]), select, textarea";
 
+    /** Whether a field isn't shown, so nobody can fill it in. One in a closed settings card or <details> can be: it only needs opening. */
+    const isHidden = (field) => field.getClientRects().length === 0
+        || (getComputedStyle(field).visibility !== "visible" && !field.closest(".kit-settings-card-body[inert]"));
+
+    /**
+     * Whether a field marked required has nothing in it: no text but spaces,
+     * nothing chosen, a box not ticked. A wrong value isn't nothing, nor is
+     * "(Mixed)", which is an answer: leave each as it is.
+     */
+    function isMissing(field) {
+        if (field.matches(":disabled") || isHidden(field)) return false;
+        // Half a date, or letters in a number box: its value is "", but something is typed.
+        if (field.validity.badInput || field.indeterminate || mixedFields.get(field)?.mixed) return false;
+        // The browser passes over a read-only field, such as a folder's beside its Browse button, and takes spaces for text.
+        const text = field instanceof HTMLTextAreaElement || (field instanceof HTMLInputElement && !NOT_TYPED.test(field.type));
+        return text ? field.value.trim() === "" : field.validity.valueMissing;
+    }
+
     /**
      * A small form in a modal over the page, for an app's own options: the
      * title with its glyph, the app's own elements, and its buttons.
@@ -1139,7 +1157,7 @@
      *             { label: "Apply", value: true, variant: "primary" },
      *         ],
      *     });
-     *     dialog.action(true).disabled = !valid;   // the app turns its button on and off
+     *     dialog.action(true).disabled = !valid;   // off while a value is wrong; the kit sees to an empty required field
      *     if (await dialog.closed) apply();
      *
      * It's drawn and animated as confirm()'s prompt (kit-dialog), a native
@@ -1149,7 +1167,9 @@
      * cancel action. closed resolves with the value of the action pressed,
      * or with the cancel action's for Escape or the close button (false
      * with none). A click on the backdrop doesn't close it: what was typed
-     * isn't thrown away. An action with close: false doesn't close it either:
+     * isn't thrown away. While a field in the body marked required is empty,
+     * the primary button is off, whatever the app has set its disabled to.
+     * An action with close: false doesn't close it either:
      * the app hears it (action(value)) and calls close(value) once it's done.
      * The focus starts on the first field (or the primary button, or the
      * last), and goes back to what had it on close. It waits its turn with
@@ -1182,13 +1202,39 @@
             el("div", { className: "kit-dialog-body" }, form.body),
             el("div", { className: "kit-dialog-footer" }, [noteLine, ...buttons.values()]),
         ]);
+        const bodyPart = element.querySelector(".kit-dialog-body");
         const cancel = form.actions.find((action) => action.cancel)?.value ?? false;
         const primary = buttons.get(form.actions.find((action) => action.variant === "primary")?.value);
+
+        // The primary button sits in a fieldset of its own, which the kit disables while a required field is empty.
+        // The button's own disabled stays the app's, and kit.ui.busy()'s: neither can turn on what the other has off.
+        const gate = el("fieldset", { className: "kit-dialog-primary", attrs: { role: "presentation" } });
+        if (primary) {
+            primary.replaceWith(gate);
+            gate.append(primary);
+        }
+        const look = () => {
+            gate.disabled = [...bodyPart.querySelectorAll(":required")].some(isMissing);
+        };
+        // Before each frame is drawn, as a value set by the app's code, or a class that hides a row, sends no event.
+        const keepLooking = () => {
+            if (finished) return;
+            look();
+            requestAnimationFrame(keepLooking);
+        };
+        // And at the press itself, for a field emptied since the last frame.
+        element.addEventListener("click", (event) => {
+            if (!primary?.contains(event.target)) return;
+            look();
+            if (gate.disabled) event.stopImmediatePropagation();
+        }, { capture: true });
 
         element.addEventListener("keydown", (event) => {
             if (event.key !== "Enter" || event.isComposing || !enterPresses(event.target)) return;
             event.preventDefault();
-            if (primary && !primary.disabled) primary.click();
+            // Typed, then Enter, in one frame: looked at again first.
+            look();
+            if (primary && !primary.matches(":disabled")) primary.click();
         });
 
         /** Its answer while it shows; null before and after. */
@@ -1226,15 +1272,20 @@
                 closeButton,
                 cancel,
                 backdrop: false,
-                focus: () => [
-                    ...asked(),
-                    ...element.querySelector(".kit-dialog-body").querySelectorAll(FIELDS),
-                    ...(primary ? [primary] : []),
-                    ...[...buttons.values()].reverse(),
-                    closeButton,
-                ],
+                focus: () => {
+                    // It's on the screen by now, so what's hidden is known, and the button is right before the focus looks for a place.
+                    look();
+                    return [
+                        ...asked(),
+                        ...bodyPart.querySelectorAll(FIELDS),
+                        ...(primary ? [primary] : []),
+                        ...[...buttons.values()].reverse(),
+                        closeButton,
+                    ];
+                },
                 onClosed: finish,
             });
+            if (primary) keepLooking();
             if (early) answer(early.value);
             return closed;
         });
@@ -1251,7 +1302,7 @@
                     noteLine.classList.toggle("text-danger-emphasis", wrong);
                 },
             },
-            /** The button of the action with this value, for the app to turn on and off, or to hear. */
+            /** The button of the action with this value, for the app to turn on and off, or to hear. Its disabled is only what the app set. */
             action(value) {
                 if (!buttons.has(value)) throw new Error("kit.ui.dialog(): action() takes one of the actions' values.");
                 return buttons.get(value);
