@@ -3393,13 +3393,26 @@
     // An empty box waits in the dash's shape (kit.css), so a tick its page puts
     // there would grow as a dash that turns into one. Its shape is given to it
     // at once instead, while it's still too small to see, and it only grows.
+    // Hundreds of cards can be ticked together, and listing what moves costs
+    // as much for one box as for all, so they're gathered and done in one go. A
+    // frame asked for by these events is the one they're in, before it's drawn.
+    const growing = new Set();
+    const shapeTicks = () => {
+        const shapes = [];
+        const fromNothing = new Set();
+        for (const a of document.getAnimations()) {
+            if (a.effect?.pseudoElement !== "::after" || !growing.has(a.effect.target)) continue;
+            if (a.transitionProperty !== "scale") shapes.push(a);
+            else if (a.effect.getKeyframes()[0].scale === "0") fromNothing.add(a.effect.target);
+        }
+        growing.clear();
+        for (const a of shapes) if (fromNothing.has(a.effect.target)) a.finish();
+    };
     document.addEventListener("transitionrun", (event) => {
         const box = event.target;
         if (event.propertyName !== "scale" || event.pseudoElement !== "::after" || !isCheckbox(box) || !box.checked || box.indeterminate) return;
-        const moving = box.getAnimations({ subtree: true }).filter((a) => a.effect.pseudoElement === "::after");
-        const growing = moving.find((a) => a.transitionProperty === "scale");
-        if (growing?.effect.getKeyframes()[0].scale !== "0") return;
-        for (const a of moving) if (a !== growing) a.finish();
+        if (growing.size === 0) requestAnimationFrame(shapeTicks);
+        growing.add(box);
     }, true);
 
     window.kit = {

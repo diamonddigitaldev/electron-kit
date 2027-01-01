@@ -506,7 +506,8 @@ test("a tick box's dash and tick turn into each other, and either grows from not
         el.checked = true;
         const frames = [];
         do {
-            await new Promise(requestAnimationFrame);
+            // Once the frame is drawn, so after everything that runs in it.
+            await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
             const { scale, rotate } = getComputedStyle(el, "::after");
             frames.push({ scale: Number(scale), rotate: parseFloat(rotate) });
         } while (frames.at(-1).scale !== 1 || frames.length < 3);
@@ -514,6 +515,26 @@ test("a tick box's dash and tick turn into each other, and either grows from not
     });
     expect(seen.filter(({ scale, rotate }) => scale > 0.1 && rotate !== 45)).toEqual([]);
     expect(seen.at(-1)).toEqual({ scale: 1, rotate: 45 });
+    // Many ticked together (every card selected) are seen to in one go: one at a time, 500 took eight seconds.
+    const passes = await box.evaluate(async (el) => {
+        const many = Array.from({ length: 30 }, () => Object.assign(document.createElement("input"), { type: "checkbox", className: "form-check-input" }));
+        el.parentElement.append(...many);
+        many.at(-1).getBoundingClientRect();
+        let passes = 0;
+        const own = {};
+        for (const [name, of] of Object.entries({ document: Document.prototype, element: Element.prototype })) {
+            own[name] = of.getAnimations;
+            of.getAnimations = function (...args) { passes += 1; return own[name].apply(this, args); };
+        }
+        for (const one of many) one.checked = true;
+        await new Promise((done) => setTimeout(done, 400));
+        Document.prototype.getAnimations = own.document;
+        Element.prototype.getAnimations = own.element;
+        const rotates = new Set(many.map((one) => getComputedStyle(one, "::after").rotate));
+        for (const one of many) one.remove();
+        return { passes, rotates: [...rotates] };
+    });
+    expect(passes).toEqual({ passes: 1, rotates: ["45deg"] });
 
     // Under reduced motion, each is there at once.
     await main.emulateMedia({ reducedMotion: "reduce" });
