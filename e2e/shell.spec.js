@@ -429,13 +429,78 @@ test("a help line wraps at a reading measure in a wide window: the app's own tab
     }
 });
 
+test("a tick box's dash and tick turn into each other, and either grows from nothing and shrinks away in its own shape", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await main.getByRole("button", { name: "Controls", exact: true }).click();
+    const box = main.getByLabel("A checked box");
+    /** Sets the box as its app does, or presses it as a person does, holds what that starts, and says what moves and how the mark looks part way. */
+    const change = (from, to, at) => box.evaluate((el, { from, to, at }) => {
+        const settle = () => el.getAnimations({ subtree: true }).forEach((a) => a.finish());
+        const set = (state) => Object.assign(el, { checked: state === "tick", indeterminate: state === "dash" });
+        const mark = () => {
+            const { scale, rotate, width } = getComputedStyle(el, "::after");
+            return { scale: Number(scale), rotate: parseFloat(rotate), width: Math.round(parseFloat(width) * 10) / 10 };
+        };
+        set(from);
+        settle();
+        const before = mark();
+        if (to === "press") el.click();
+        else set(to);
+        const moving = el.getAnimations({ subtree: true }).filter((a) => a.effect.pseudoElement === "::after");
+        for (const a of moving) {
+            a.pause();
+            a.currentTime = at;
+        }
+        const during = mark();
+        settle();
+        return { moves: moving.map((a) => a.transitionProperty ?? a.animationName).sort(), before, during, after: mark() };
+    }, { from, to, at });
+
+    const dash = { scale: 1, rotate: 90, width: 2 };
+    const tick = { scale: 1, rotate: 45, width: 4.8 };
+    const between = (value, low, high) => {
+        expect(value).toBeGreaterThan(low);
+        expect(value).toBeLessThan(high);
+    };
+    // Into each other, the mark whole all the way: by the app, and by a person, whose tick isn't drawn over a dash.
+    for (const [from, to, start, end] of [["tick", "dash", tick, dash], ["dash", "tick", dash, tick], ["dash", "press", dash, tick]]) {
+        const { moves, before, during, after } = await change(from, to, 40);
+        expect(moves, `${from} to ${to}`).toEqual(["rotate", "translate", "width"]);
+        expect([before, after], `${from} to ${to}`).toEqual([start, end]);
+        expect(during.scale).toBe(1);
+        between(during.rotate, 45, 90);
+        // The short stroke, which is never thinner than the long one it grows from.
+        between(during.width, 1.9, 4.8);
+    }
+    await expect(box).not.toHaveAttribute("data-kit-tick");
+    // A dash from nothing and back to nothing, and a tick to nothing, never seen in the other's shape.
+    for (const [from, to, shape] of [["empty", "dash", dash], ["dash", "empty", dash], ["tick", "empty", tick], ["tick", "press", tick]]) {
+        const { moves, during } = await change(from, to, 30);
+        expect(moves, `${from} to ${to}`).toContain("scale");
+        between(during.scale, 0, 1);
+        expect({ ...during, scale: 1 }, `${from} to ${to}`).toEqual(shape);
+    }
+    // Half ticked while a person's tick is still being drawn, the mark asking for the drawing goes too.
+    await change("dash", "empty", 0);
+    await box.evaluate((el) => el.click());
+    await expect(box).toHaveAttribute("data-kit-tick", "draw");
+    await box.evaluate((el) => { el.indeterminate = true; });
+    await expect(box).not.toHaveAttribute("data-kit-tick");
+
+    // Under reduced motion, each is there at once.
+    await main.emulateMedia({ reducedMotion: "reduce" });
+    for (const [from, to, end] of [["tick", "dash", dash], ["dash", "press", tick], ["empty", "dash", dash]]) {
+        expect((await change(from, to, 1)).during, `${from} to ${to}, reduced`).toEqual(end);
+    }
+});
+
 test("a checkbox's tick is drawn when ticked and springs away when unticked, a switch's knob slides across, in the accent, and both stop moving under reduced motion", async ({ demo }) => {
     const main = await demo.mainWindow();
     await main.getByRole("button", { name: "Controls", exact: true }).click();
     const box = main.getByLabel("A checked box");
     const toggle = main.getByLabel("A switch, off");
 
-    /** A pseudo-element's scale (the tick's) or x offset (the knob's), from its computed transform, once it has settled. */
+    /** A pseudo-element's scale (the tick's) or x offset (the knob's), from its computed style, once it has settled. */
     const drawn = (locator, pseudo) => locator.evaluate(async (el, pseudo) => {
         // Until nothing is moving. A transition cut short (a press let go) rejects its finished, and starts
         // another; a finished animation that fills forward stays listed, so only unfinished ones count, and
@@ -446,8 +511,8 @@ test("a checkbox's tick is drawn when ticked and springs away when unticked, a s
             await new Promise(requestAnimationFrame);
         }
         await new Promise(requestAnimationFrame);
-        const m = new DOMMatrix(getComputedStyle(el, pseudo).transform);
-        return { scale: Math.round(Math.hypot(m.a, m.b) * 100) / 100, x: Math.round(m.e * 10) / 10 };
+        const { scale, transform } = getComputedStyle(el, pseudo);
+        return { scale: Number(scale), x: Math.round(new DOMMatrix(transform).e * 10) / 10 };
     }, pseudo);
     // Every transition each control starts, recorded as it starts, so a busy machine that has already
     // finished one by the time the test looks still shows it ran.
@@ -462,18 +527,16 @@ test("a checkbox's tick is drawn when ticked and springs away when unticked, a s
 
     expect((await drawn(box, "::after")).scale, "checked: the tick is drawn").toBe(1);
     expect(await box.evaluate((el) => getComputedStyle(el).backgroundImage), "Bootstrap's still image is gone").toBe("none");
-    expect(await durations(box, "::after"), "the tick springs over the state duration").toEqual([200]);
+    expect(await durations(box, "::after"), "the tick: scale, turn, place, width").toEqual([200, 200, 200, 200]);
     expect(await durations(toggle, "::before"), "the knob: transform, width, colour").toEqual([200, 120, 200]);
     await started();
 
     await box.uncheck();
     expect((await drawn(box, "::after")).scale).toBe(0);
-    expect(await started(), "unchecking shrinks the tick away").toContain("sample-check::after transform");
+    expect(await started(), "unchecking shrinks the tick away").toContain("sample-check::after scale");
     await box.check();
     expect((await drawn(box, "::after")).scale).toBe(1);
-    const onCheck = await started();
-    expect(onCheck, "ticking draws the tick").toContain("sample-check::after kit-tick-draw");
-    expect(onCheck, "rather than springing it in").not.toContain("sample-check::after transform");
+    expect(await started(), "ticking draws the tick").toContain("sample-check::after kit-tick-draw");
     // Drawn once: the mark asking for it is gone, and showing the view again doesn't draw it again.
     await expect(box).not.toHaveAttribute("data-kit-tick");
     await main.getByRole("button", { name: "Overview", exact: true }).click();

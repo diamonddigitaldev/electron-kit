@@ -585,6 +585,7 @@ and returns `{ control, mixed, set(mixed) }`. `mixed` is `true` if not given.
 - A mistake in the options throws.
 
 A tick box needs no help from the kit: set its `indeterminate`, and it shows the same dash.
+The dash grows, shrinks away and turns into a tick by itself.
 
 ## The Settings Card
 

@@ -234,11 +234,11 @@ test("a ticked checkbox draws its tick, short stroke then long, timed by a token
         ["40%", "inset(75% 0 0 0)"],       // the short stroke, drawn to the corner
         ["100%", "inset(0 0 0 0)"],        // then the long one, up
     ]);
-    const drawing = rule('.form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked::after');
+    const drawing = rule('.form-check-input[type="checkbox"]:not([role="switch"])[data-kit-tick="draw"]:checked:not(:indeterminate)::after');
     assert.equal(drawing.animation, "kit-tick-draw var(--dur-default) var(--ease-standard) both");
     assert.equal(drawing.transition, "none");
     // Unticking isn't drawn: the tick shrinks away on the spring.
-    assert.equal(rule('.form-check-input[type="checkbox"]:not([role="switch"])::after').transition, "transform var(--dur-state) var(--ease-spring)");
+    assert.equal(rule('.form-check-input[type="checkbox"]:not([role="switch"])::after').transition.split(",")[0], "scale var(--dur-state) var(--ease-spring)");
 });
 
 test("the rail's active item is drawn in the accent's text shade, never its fill (every app's fill is under 3:1 on the rail in one theme)", () => {
@@ -327,9 +327,11 @@ test("the tick and the knob are drawn by the kit, spring into place, and are tim
     assert.equal(rule('.form-check-input[type="checkbox"]:not([role="switch"])')["background-image"], "none");
     assert.equal(rule(".form-switch .form-check-input")["background-image"], "none");
     const tick = rule('.form-check-input[type="checkbox"]:not([role="switch"])::after');
-    assert.match(tick.transform, /scale\(0\)$/);
-    assert.match(rule('.form-check-input[type="checkbox"]:not([role="switch"]):checked::after').transform, /scale\(1\)$/);
-    assert.equal(tick.transition, "transform var(--dur-state) var(--ease-spring)");
+    const shown = rule('.form-check-input[type="checkbox"]:not([role="switch"]):checked::after, .form-check-input[type="checkbox"]:not([role="switch"]):indeterminate::after');
+    assert.deepEqual([tick.scale, shown.scale], ["0", "1"]);
+    for (const { transition } of [tick, shown]) assert.match(transition, /^scale var\(--dur-state\) var\(--ease-spring\),/);
+    // Emptied, it keeps its shape until it has shrunk away.
+    for (const part of ["rotate", "translate", "width"]) assert.ok(tick.transition.includes(`${part} var(--dur-state) step-end`), part);
     assert.match(rule(".form-switch .form-check-input::before").transition, /^transform var\(--dur-state\) var\(--ease-spring\)/);
     // Every animated control is timed by a --dur-* token, never a literal.
     for (const { selector, declarations } of KIT_RULES.filter((r) => r.selector.includes("form-check-input"))) {

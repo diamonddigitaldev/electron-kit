@@ -3365,6 +3365,8 @@
     // The mark that asks for it is set on the change a person makes, and
     // cleared once the tick is drawn: a box checked by the page, or shown again
     // after being hidden, has its tick there already rather than drawn again.
+    // It's drawn on an empty box only. A dash turns into the tick instead, and
+    // one still shrinking away springs back (kit.css).
 
     /** Whether an element is one of Bootstrap's checkboxes, not a switch: a mixed one has no switch's role. */
     const isCheckbox = (el) => el instanceof HTMLInputElement && el.type === "checkbox"
@@ -3372,10 +3374,12 @@
 
     document.addEventListener("change", (event) => {
         if (!isCheckbox(event.target)) return;
-        if (event.target.checked) event.target.dataset.kitTick = "draw";
+        // The change is only now being drawn, so this is still what the box showed before it.
+        if (event.target.checked && getComputedStyle(event.target, "::after").scale === "0") event.target.dataset.kitTick = "draw";
         else delete event.target.dataset.kitTick;
     }, true);
-    document.addEventListener("animationend", (event) => {
+    // Cut short too: the box was emptied, half ticked or hidden while its tick was being drawn.
+    for (const over of ["animationend", "animationcancel"]) document.addEventListener(over, (event) => {
         if (event.animationName === "kit-tick-draw" && isCheckbox(event.target)) delete event.target.dataset.kitTick;
     }, true);
 

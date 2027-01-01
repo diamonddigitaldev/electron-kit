@@ -99,7 +99,8 @@ focus only, except in a text field or a select), over 4.5:1 on the page and the 
 Checkboxes and switches are drawn by the kit rather than by Bootstrap's still images. A box someone ticks
 fills with the accent and its tick is drawn, short stroke then long (`kit.js` asks for the drawing on the
 change a person makes, so a box checked by the page, or shown again, has its tick there already), and
-unticked, the tick springs away; a switch's knob slides across with a little overshoot and
+unticked, the tick springs away. A half-ticked box's dash springs up and away too, and a dash and a tick turn
+into each other, whoever changes them; a switch's knob slides across with a little overshoot and
 stretches while it's pressed; both give a little when pressed, and their border takes the accent's text
 shade on hover. Unchecked, they're drawn in the secondary text colour, not Bootstrap's 1.3:1 border colour,
 so their outline meets 3:1 too. Bootstrap's outline secondary button (a `Cancel`, a `Clear All`) keeps its light
