@@ -19,8 +19,8 @@ npm run demo        # launch the demo app
 from npm; `npm run demo` and `npm run test:e2e` refresh that copy first.
 
 GitHub Actions runs the unit tests and the Electron tests on Ubuntu for every push, and on Windows too for
-pull requests ([`ci.yml`](../.github/workflows/ci.yml)). The Electron tests run twice, each in its own job:
-unpackaged, and against the packaged demo. It also
+pull requests ([`ci.yml`](../.github/workflows/ci.yml)). The Electron tests run twice, in separate jobs:
+unpackaged, and against the packaged demo. On Ubuntu, two jobs share the packaged demo's tests. It also
 fails if the kit's version in `package.json`, `package-lock.json`, `demo/package-lock.json` and the badge at
 the top of the root README don't agree, so change them together.
 
