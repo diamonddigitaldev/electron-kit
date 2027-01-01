@@ -2639,6 +2639,9 @@
     /** The inputs someone types in, which can have a placeholder. */
     const TYPED_INPUTS = ["text", "number", "search", "email", "url", "tel"];
 
+    /** Each control's mixed field, so one made again, each time a form opens say, is the same one. */
+    const mixedFields = new WeakMap();
+
     /**
      * One field for several things, which says "(Mixed)" where they differ, and
      * knows whether the person left it so: the app then changes only what they
@@ -2648,6 +2651,8 @@
      * with "(Mixed)" as its placeholder. mixed is true until something is chosen
      * or typed. A number box emptied again is "(Mixed)" again, since nothing isn't
      * a number. A text box emptied again is an empty text, and says so.
+     *
+     * Called again on the same control, it gives the same field, set to mixed.
      * @param {HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement} control
      * @param {{ mixed?: boolean }} [options]
      * @returns {{ control: HTMLElement, readonly mixed: boolean, set(mixed: boolean): void }}
@@ -2664,14 +2669,19 @@
         if (extra !== undefined) fail(`it has no option "${extra}".`);
         const { mixed = true } = options;
         if (typeof mixed !== "boolean") fail("mixed must be true or false.");
+        const made = mixedFields.get(control);
+        if (made) {
+            made.set(mixed);
+            return made;
+        }
 
         // Hidden, so it's never in the list, only shown as chosen.
         const option = select ? el("option", { text: MIXED_TEXT, attrs: { value: "", hidden: "" } }) : null;
-        const placeholder = select ? "" : control.placeholder;
+        let placeholder = "";   // the app's own, while "(Mixed)" is in its place
         let on = false;
 
         const isMixed = () => {
-            if (select) return option.parentElement === control && option.selected;
+            if (select) return control.contains(option) && option.selected;
             // Text that isn't a number has no value either, but isn't nothing.
             return on && control.value === "" && !control.validity.badInput;
         };
@@ -2679,27 +2689,36 @@
             if (typeof value !== "boolean") fail("set() takes true or false.");
             on = value;
             if (select) {
-                if (value) {
-                    control.prepend(option);
-                    option.selected = true;
-                } else option.remove();
+                option.remove();
+                if (!value) return;
+                // First, or after the app's own empty option (None): setting the select to "" chooses the
+                // first empty one, which has to be the app's.
+                const empty = [...control.options].find((one) => one.value === "");
+                if (empty) (empty.closest("optgroup") ?? empty).after(option);
+                else control.prepend(option);
+                option.selected = true;
                 return;
             }
-            if (value) control.value = "";
-            control.placeholder = value ? MIXED_TEXT : placeholder;
+            if (value) {
+                control.value = "";
+                if (control.placeholder !== MIXED_TEXT) placeholder = control.placeholder;
+                control.placeholder = MIXED_TEXT;
+            } else if (control.placeholder === MIXED_TEXT) control.placeholder = placeholder;
         }
         // Changed by the person: a select's and a text box's "(Mixed)" is over.
         control.addEventListener(select ? "change" : "input", () => {
             if (on && control.type !== "number" && !(select && isMixed())) set(false);
         });
         if (mixed) set(true);
-        return {
+        const field = {
             control,
             get mixed() {
                 return isMixed();
             },
             set,
         };
+        mixedFields.set(control, field);
+        return field;
     }
 
     // -- The settings card -----------------------------------------------------------

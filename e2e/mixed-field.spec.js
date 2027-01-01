@@ -124,6 +124,84 @@ test("set() makes a field mixed, or not; not mixed to start with, it's left as t
     expect([await mixed(main, "mode"), await mixed(main, "count"), await mixed(main, "note")]).toEqual([false, false, true]);
 });
 
+test("made again on the same control, such as each time its form opens, it's the same field, and the app's own placeholder is kept", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    await buildFields(main);
+    const again = await main.evaluate(() => Object.values(window.made).map((field) => window.kit.ui.mixedField(field.control) === field));
+    // What the box says and what the app is told agree: an emptied text is an empty text.
+    const note = main.locator("#note");
+    await note.pressSequentially("a");
+    await main.keyboard.press("Backspace");
+    expect(await note.evaluate((box) => [box.placeholder, window.made.note.mixed])).toEqual(["Add a note", false]);
+
+    const mode = main.getByRole("combobox", { name: "Upload mode" });
+    await expect(mode.locator("option", { hasText: "(Mixed)" })).toHaveCount(1);
+    await mode.selectOption("direct");
+    await expect(mode.locator("option")).toHaveText(["Standard", "Direct Transfer"]);
+    expect(await mixed(main, "mode")).toBe(false);
+    expect(again).toEqual([true, true, true, true]);
+
+    // Made again once its form has other things in it: mixed, or not.
+    const states = (options) => main.evaluate((options) => {
+        const { mode, count, note } = window.made;
+        mode.control.value = "direct";
+        count.control.value = "3";
+        note.control.value = "Hello";
+        return [mode, count, note].map(({ control }) => {
+            const field = window.kit.ui.mixedField(control, options);
+            return [field.mixed, control.value, control.placeholder ?? ""];
+        });
+    }, options);
+    expect(await states({ mixed: true })).toEqual([[true, "", ""], [true, "", "(Mixed)"], [true, "", "(Mixed)"]]);
+    expect(await states({ mixed: false })).toEqual([[false, "direct", ""], [false, "3", ""], [false, "Hello", "Add a note"]]);
+    // A placeholder the app changes meanwhile is the one that comes back.
+    expect(await main.evaluate(() => {
+        const { note } = window.made;
+        note.control.placeholder = "Say why";
+        note.set(true);
+        const during = note.control.placeholder;
+        note.set(false);
+        return [during, note.control.placeholder];
+    })).toEqual(["(Mixed)", "Say why"]);
+});
+
+test("a select with an empty option of its own, such as None, can be set to it by the app and by the person", async ({ demo }) => {
+    const main = await demo.mainWindow();
+    for (const grouped of [false, true]) {
+        await main.evaluate((grouped) => {
+            document.getElementById("made-select")?.remove();
+            const control = Object.assign(document.createElement("select"), { id: "made-select", className: "form-select" });
+            control.setAttribute("aria-label", "Folder");
+            const none = new Option("None", "");
+            const group = document.createElement("optgroup");
+            group.label = "Usual";
+            group.append(none);
+            control.append(grouped ? group : none, new Option("Photos", "photos"), new Option("Videos", "videos"));
+            document.getElementById("overview-view").prepend(control);
+            window.made = window.kit.ui.mixedField(control);
+        }, grouped);
+        const select = main.locator("#made-select");
+        const now = () => main.evaluate(() => [window.made.mixed, window.made.control.value, window.made.control.selectedOptions[0].text]);
+        expect(await now(), "mixed, its value is still empty").toEqual([true, "", "(Mixed)"]);
+        await main.evaluate(() => { window.made.control.value = ""; });
+        expect(await now(), "by the app").toEqual([false, "", "None"]);
+
+        await main.evaluate(() => window.made.set(true));
+        expect(await now()).toEqual([true, "", "(Mixed)"]);
+        await select.selectOption({ label: "None" });
+        expect(await now(), "by the person").toEqual([false, "", "None"]);
+        await expect(select.locator("option")).toHaveText(["None", "Photos", "Videos"]);
+
+        // By keyboard, the options either side of it can be reached.
+        for (const [key, text] of [["ArrowUp", "None"], ["ArrowDown", "Photos"]]) {
+            await main.evaluate(() => window.made.set(true));
+            await select.focus();
+            await main.keyboard.press(key);
+            expect((await now())[2], key).toBe(text);
+        }
+    }
+});
+
 test("a mistake in a field's options is refused with what's wrong", async ({ demo }) => {
     const main = await demo.mainWindow();
     const refused = await main.evaluate(() => {

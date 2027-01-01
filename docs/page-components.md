@@ -572,7 +572,7 @@ and returns `{ control, mixed, set(mixed) }`. `mixed` is `true` if not given.
 
 - **`field.mixed`** is `true` while the field is left as "(Mixed)". Read it before the field's value, which is empty then.
 - **A select** shows "(Mixed)" but never lists it, so once something is chosen it's gone. If the app fills the select
-  again, call `set(true)` after that to keep it mixed.
+  again, call `set(true)` after that to keep it mixed. It can have an empty option of its own, such as "None".
 - **A number box** that's emptied again goes back to "(Mixed)", as an empty number means nothing. Text that isn't a
   number doesn't count as empty.
 - **A text box** that's emptied again is an empty text, so the app can clear a note on every item. It shows its own
@@ -582,6 +582,7 @@ and returns `{ control, mixed, set(mixed) }`. `mixed` is `true` if not given.
 - **A number with a unit beside it** is two fields, and a new unit needs a number too. Each time the unit changes, call
   `set(false)` on the number, even if something is typed in it. Otherwise it's "(Mixed)" again once it's emptied, and the
   new unit is lost.
+- **Called again on the same control,** such as each time its form opens, it gives the same field, set to `mixed`.
 - A mistake in the options throws.
 
 A tick box needs no help from the kit: set its `indeterminate`, and it shows the same dash.
