@@ -201,15 +201,19 @@ async function drawnAt(demo, page, locator, points) {
     }, { png, rect, box, points });
 }
 
-/** A colour the page resolves (a var(), a name), as [r, g, b]. */
+/** A colour the page resolves (a var(), a name), as [r, g, b], over the page where it's see-through (as Linux's Highlight is). */
 const resolved = (page, colour) => page.evaluate((colour) => {
     const sample = document.createElement("div");
     sample.style.forcedColorAdjust = "none";
     sample.style.color = colour;
     document.body.append(sample);
-    const [r, g, b] = getComputedStyle(sample).color.match(/\d+(\.\d+)?/g).map(Number);
+    const parts = (value) => value.match(/\d+(\.\d+)?/g).map(Number);
+    const [r, g, b, alpha = 1] = parts(getComputedStyle(sample).color);
+    sample.style.color = "var(--bs-body-bg)";
+    if (matchMedia("(forced-colors: active)").matches) sample.style.color = "Canvas";
+    const under = parts(getComputedStyle(sample).color);
     sample.remove();
-    return [r, g, b];
+    return [r, g, b].map((c, i) => Math.round(c * alpha + under[i] * (1 - alpha)));
 }, colour);
 
 /** Whether two colours are the same, give or take a step of rounding in each channel. */
