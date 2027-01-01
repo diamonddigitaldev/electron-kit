@@ -195,6 +195,10 @@ test("a required field in a closed settings card or <details> still counts", asy
     await expect(saveButton(main)).toBeDisabled();
     await change(main, () => { document.getElementById("row").hidden = true; });
     await expect(saveButton(main)).toBeEnabled();
+    await change(main, () => { document.getElementById("row").hidden = false; });
+    await expect(saveButton(main)).toBeDisabled();
+    await change(main, () => { document.getElementById("row").className = "invisible"; });
+    await expect(saveButton(main)).toBeEnabled();
     await close(main);
 });
 
@@ -263,9 +267,17 @@ test("a field emptied or filled since the last frame is looked at again on the p
         window.field.value = "x";
         enter();
         counts.push(window.presses);
+        // From action(), it can be focused and pressed at once.
+        window.field.value = "";
+        window.form.action(true);
+        window.field.value = "x";
+        window.form.action(true).focus();
+        counts.push(document.activeElement === window.save);
+        window.form.action(true).click();
+        counts.push(window.presses);
         return counts;
     });
-    expect(counts).toEqual([0, 1]);
+    expect(counts).toEqual([0, 1, true, 2]);
     await close(main);
 });
 

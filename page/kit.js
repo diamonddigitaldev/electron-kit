@@ -1128,7 +1128,7 @@
 
     /** Whether a field isn't shown, so nobody can fill it in. One in a closed settings card or <details> can be: it only needs opening. */
     const isHidden = (field) => field.getClientRects().length === 0
-        || (getComputedStyle(field).visibility !== "visible" && !field.closest(".kit-settings-card-body[inert]"));
+        || (getComputedStyle(field).visibility !== "visible" && (!field.closest(".kit-settings-card-body[inert]") || field.closest(".invisible") !== null));
 
     /**
      * Whether a field marked required has nothing in it: no text but spaces,
@@ -1305,7 +1305,10 @@
             /** The button of the action with this value, for the app to turn on and off, or to hear. Its disabled is only what the app set. */
             action(value) {
                 if (!buttons.has(value)) throw new Error("kit.ui.dialog(): action() takes one of the actions' values.");
-                return buttons.get(value);
+                const button = buttons.get(value);
+                // Right as it's handed over: a field just filled in by the app's code mustn't keep it from being pressed or focused.
+                if (button === primary) look();
+                return button;
             },
             /** Close it with this value, faded out as a button does; before its turn, it never shows. */
             close(value) {

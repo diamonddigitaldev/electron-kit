@@ -160,8 +160,11 @@ if (await dialog.closed) apply();
     A wrong value isn't empty: the app says what's wrong with it. Nor is `"(Mixed)"` (`kit.ui.mixedField()`) or a
     half-ticked box.
   - It follows typing, a value set by the app's code, and a field added, hidden, disabled or made required while the
-    form is open. A disabled field doesn't count, nor does one that isn't shown. A read-only one does, such as a folder
-    chosen with a Browse button, and so does one in a closed settings card or `<details>`.
+    form is open, by the next frame. To press or focus the button straight after filling in a field from code, get it
+    from `dialog.action(value)` again, which looks at once.
+  - A disabled field doesn't count, nor does one that isn't shown. A read-only one does, such as a folder chosen with
+    a Browse button, and so does one in a closed settings card or `<details>`. To hide a row inside a settings card,
+    use `hidden`, `d-none` or `invisible`.
   - **The button's `disabled` stays the app's.** The button is on only when the app hasn't turned it off and no required
     field is empty, so the app checks only for wrong values. Reading `disabled` gives only what the app set; use
     `button.matches(":disabled")` to know whether it can be pressed.
