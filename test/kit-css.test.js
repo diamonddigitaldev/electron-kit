@@ -337,6 +337,27 @@ test("the tick and the knob are drawn by the kit, spring into place, and are tim
     }
 });
 
+test("a switch's background and border fade by the state token, in a rule that outranks Bootstrap's own transition for a switch", () => {
+    assert.equal(rule(".form-switch .form-check-input").transition.replace(/\s+/g, " "), "background-color var(--dur-state) var(--ease-standard), border-color var(--dur-state) var(--ease-standard)");
+});
+
+test("under forced colours, checkboxes and switches take the contrast theme's own colours", () => {
+    const { rules } = rulesOf(KIT_AT_RULES[FORCED_COLOURS]);
+    assert.deepEqual(rules.filter((r) => r.selector.includes("form-check-input")), [
+        {
+            selector: ".form-check-input[type]",
+            declarations: {
+                "--bs-secondary-color": "ButtonText", "--bs-form-check-bg": "ButtonFace",
+                "--accent": "Highlight", "--accent-contrast": "HighlightText", "--accent-text": "Highlight", "forced-color-adjust": "none",
+            },
+        },
+        {
+            selector: ".form-check-input[type]:disabled",
+            declarations: { "--bs-secondary-color": "GrayText", "--accent": "GrayText", "--accent-contrast": "Canvas", opacity: "1" },
+        },
+    ]);
+});
+
 test("a settings card's settings slide by the state token: hidden once shut, shown from the start of opening, and cut off only while they slide", () => {
     const flat = (value) => value.replace(/\s+/g, " ");
     const slide = rule(".kit-settings-card-slide");

@@ -403,6 +403,9 @@ textarea,
 .form-switch .form-check-input {
     position: relative;
     background-image: none;
+    /* Again, as Bootstrap's own transition for a switch outranks the one above. */
+    transition: background-color var(--dur-state) var(--ease-standard),
+                border-color var(--dur-state) var(--ease-standard);
 }
 
 .form-switch .form-check-input::before {
@@ -436,6 +439,28 @@ textarea,
 /* A switch doesn't shrink when pressed: its knob stretches instead. */
 .form-switch .form-check-input:active {
     transform: none;
+}
+
+/* Under forced colours (Windows' contrast themes), every background is drawn
+   the same, which would hide the knob and the fill. The controls opt out, and
+   take the contrast theme's own colours: its highlight where they're on.
+   [type] is there to outrank a card's and the bulk bar's own box. */
+@media (forced-colors: active) {
+    .form-check-input[type] {
+        --bs-secondary-color: ButtonText;
+        --bs-form-check-bg: ButtonFace;
+        --accent: Highlight;
+        --accent-contrast: HighlightText;
+        --accent-text: Highlight;
+        forced-color-adjust: none;
+    }
+
+    .form-check-input[type]:disabled {
+        --bs-secondary-color: GrayText;
+        --accent: GrayText;
+        --accent-contrast: Canvas;
+        opacity: 1;
+    }
 }
 
 /* -- Focus rings --------------------------------------------------------------
