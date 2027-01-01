@@ -493,9 +493,13 @@ async function openAdvanced(cards) {
     // The lifetime is a number and its unit, so another unit needs a number too: the box is "(Mixed)" only beside the unit it had.
     const lifetimesDiffer = mixedLifetime.mixed;
     const unitAtFirst = unit.value;
-    unit.addEventListener("change", () => {
-        if (lifetimeValue.value === "") mixedLifetime.set(lifetimesDiffer && unit.value === unitAtFirst);
-    });
+    const pairLifetime = () => {
+        // Even with a number typed: emptied later, it mustn't be "(Mixed)" beside a new unit, which would be dropped.
+        if (!lifetimesDiffer || unit.value !== unitAtFirst) mixedLifetime.set(false);
+        else if (lifetimeValue.value === "" && !lifetimeValue.validity.badInput) mixedLifetime.set(true);
+    };
+    unit.addEventListener("change", pairLifetime);
+    lifetimeValue.addEventListener("input", pairLifetime);
     /** Each help line says what the server allows, or what's wrong; Apply is off while something is. */
     function check() {
         lifetimeValue.max = String(unit.value === "days" ? MOST.days : MOST.days * 24);

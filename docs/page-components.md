@@ -579,8 +579,9 @@ and returns `{ control, mixed, set(mixed) }`. `mixed` is `true` if not given.
   placeholder from then on.
 - **`set(true)`** clears the field and shows "(Mixed)". `set(false)` ends it: a box keeps its value, and a select shows
   its first option until the app chooses one.
-- **A number with a unit beside it** is two fields. If the unit can change while the number is mixed, call `set(false)` on
-  the number, so the person sees it needs one.
+- **A number with a unit beside it** is two fields, and a new unit needs a number too. Each time the unit changes, call
+  `set(false)` on the number, even if something is typed in it. Otherwise it's "(Mixed)" again once it's emptied, and the
+  new unit is lost.
 - A mistake in the options throws.
 
 A tick box needs no help from the kit: set its `indeterminate`, and it shows the same dash.

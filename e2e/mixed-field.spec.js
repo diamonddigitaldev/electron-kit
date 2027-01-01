@@ -315,6 +315,21 @@ test("the demo's Bulk Edit shows where the uploads differ, and Apply sets only w
     await expect(lifetime).toHaveAccessibleDescription("Enter a lifetime of more than 0.");
     await expect(lifetime).not.toHaveAttribute("placeholder", "(Mixed)");
     await expect(apply).toBeDisabled();
+    // Typed and emptied again beside the new unit, it still needs a number: the unit chosen isn't dropped.
+    await lifetime.fill("5");
+    await expect(apply).toBeEnabled();
+    await lifetime.fill("");
+    await expect(lifetime).toHaveAccessibleDescription("Enter a lifetime of more than 0.");
+    await expect(apply).toBeDisabled();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    // The same with the number typed before the unit's chosen.
+    await open();
+    await lifetime.fill("5");
+    await unit.selectOption("days");
+    await lifetime.fill("");
+    await expect(lifetime).toHaveAccessibleDescription("Enter a lifetime of more than 0.");
+    await expect(apply).toBeDisabled();
     await lifetime.fill("3");
     await apply.click();
     await expect(dialog).toHaveCount(0);

@@ -477,7 +477,7 @@ test("the demo's Advanced Options: an upload's options, Apply off while a value 
     await expect(dialog.locator(".kit-dialog-text")).toHaveText("For the 2 uploads selected.");
     await expect(lifetime).toHaveValue("");
     await expect(lifetime).toHaveAttribute("placeholder", "(Mixed)");
-    await expect(dialog.getByRole("combobox", { name: "Unit" })).toHaveValue("days");
+    await expect(dialog.getByRole("combobox", { name: "Unit" }).locator("option:checked")).toHaveText("(Mixed)");
     await downloads.fill("1");
     await dialog.getByRole("button", { name: "Apply" }).click();
     await expect(dialog).toHaveCount(0);
