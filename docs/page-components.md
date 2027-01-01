@@ -1,6 +1,6 @@
 # Page Components
 
-The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, the settings card, the menu button, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
+The page library's parts: icons, toasts, prompts, form dialogs, the parts of a section of files, cards and the status line, the card grid and its bulk bar, busy buttons, the switch, mixed fields, the settings card, the menu button, the stepped slider, the key guard, the house's wording for numbers, and its copy rules.
 
 [All the docs](README.md)
 
@@ -528,7 +528,62 @@ keepLog.input.disabled = true;           // the switch itself, for anything else
   downloaded automatically. You'll be notified when one is available."
 - **`onChange(checked)`** is called when a person flips it (on `change`). `set(checked)` flips it, and its help,
   without calling it. `checked` is `false` if not given.
+- **`keepLog.checked`** is the state it's in: `true`, `false` or `"mixed"`.
 - A mistake in the options throws before anything is drawn.
+
+## Mixed Fields
+
+One form can set several things at once, such as every upload selected. Where they differ, a switch shows a dash and a
+field says "(Mixed)". What the person leaves that way stays as it is on each.
+
+```js
+const first = uploads[0];
+const differ = (of) => uploads.some((upload) => of(upload) !== of(first));
+
+const fallback = kit.ui.switchField({
+    id: "fallback",
+    label: "Allow Fallback",
+    checked: differ((u) => u.fallback) ? "mixed" : first.fallback,
+    help: {
+        on: "If the server can't take an upload, the next one is tried.",
+        off: "Each upload goes to its own server only.",
+        mixed: "On for some of these uploads.",
+    },
+});
+
+downloads.value = first.downloads;              // the app's own <input type="number">
+const limit = kit.ui.mixedField(downloads, { mixed: differ((u) => u.downloads) });
+
+// Apply: only what was changed
+const changes = {
+    ...(fallback.checked === "mixed" ? {} : { fallback: fallback.checked }),
+    ...(limit.mixed ? {} : { downloads: Number(downloads.value) }),
+};
+```
+
+**The switch** takes `"mixed"` for `checked`, and in `set()`. It then needs `help.mixed`, its help line while it's mixed.
+
+- The first press turns it on: the dash opens into the knob, which slides across. After that it's an ordinary switch.
+- A screen reader hears a mixed checkbox until then, as a switch can only be on or off.
+- `onChange` is only ever called with `true` or `false`.
+
+**`kit.ui.mixedField(control, { mixed })`** takes a `<select>`, a text box, a text area or a number box that the app made,
+and returns `{ control, mixed, set(mixed) }`. `mixed` is `true` if not given.
+
+- **`field.mixed`** is `true` while the field is left as "(Mixed)". Read it before the field's value, which is empty then.
+- **A select** shows "(Mixed)" but never lists it, so once something is chosen it's gone. If the app fills the select
+  again, call `set(true)` after that to keep it mixed.
+- **A number box** that's emptied again goes back to "(Mixed)", as an empty number means nothing. Text that isn't a
+  number doesn't count as empty.
+- **A text box** that's emptied again is an empty text, so the app can clear a note on every item. It shows its own
+  placeholder from then on.
+- **`set(true)`** clears the field and shows "(Mixed)". `set(false)` ends it: a box keeps its value, and a select shows
+  its first option until the app chooses one.
+- **A number with a unit beside it** is two fields. If the unit can change while the number is mixed, call `set(false)` on
+  the number, so the person sees it needs one.
+- A mistake in the options throws.
+
+A tick box needs no help from the kit: set its `indeterminate`, and it shows the same dash.
 
 ## The Settings Card
 

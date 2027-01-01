@@ -146,9 +146,9 @@ test("a form's fields and buttons (kit.ui.dialog()) hold 3:1 in both themes, in 
             await demo.useTheme(main, theme);
             await opener.click();
             await expect(main.getByRole("spinbutton", { name: "File lifetime" })).toBeFocused();
-            // From the first field round to it again: the unit, the downloads, Cancel, Apply, Close.
-            const stops = [await focused(main), ...await walk(main, 5)];
-            expect(stops.map((stop) => stop.name)).toEqual(["File lifetime", "Unit", "Max downloads", "Cancel", "Apply", "Close"]);
+            // From the first field round to it again: the unit, the downloads, the switch, Cancel, Apply, Close.
+            const stops = [await focused(main), ...await walk(main, 6)];
+            expect(stops.map((stop) => stop.name)).toEqual(["File lifetime", "Unit", "Max downloads", "Allow Fallback", "Cancel", "Apply", "Close"]);
             problems.push(...ringProblems(stops).map((line) => `${name ?? "the demo"}'s accent, ${theme}: ${line}`));
             await main.keyboard.press("Escape");
             await expect(main.locator("dialog[open]")).toHaveCount(0);

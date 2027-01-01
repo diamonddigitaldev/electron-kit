@@ -105,7 +105,8 @@ shade on hover. Unchecked, they're drawn in the secondary text colour, not Boots
 so their outline meets 3:1 too. Bootstrap's outline secondary button (a `Cancel`, a `Clear All`) keeps its light
 grey text on dark, at 3.28:1; there it takes the theme's secondary text colour instead. Bootstrap's close
 button takes the kit's ring. All of it is timed by the `--dur-*` tokens and the `--ease-spring` curve,
-so reduced motion stills it. The rail's icons sit on whole pixels, centred in each item when collapsed.
+so reduced motion stills it. In a Windows contrast theme, both take the theme's own colours, its highlight where
+they're on. The rail's icons sit on whole pixels, centred in each item when collapsed.
 
 Under `prefers-reduced-motion: reduce`, the `--dur-*` tokens go to 0.01ms, so anything timed by them
 finishes at once, and `--dur-ambient` goes to 0s, which stops a pulse rather than making it flicker.

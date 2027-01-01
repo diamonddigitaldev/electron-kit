@@ -441,6 +441,29 @@ textarea,
     transform: none;
 }
 
+/* Mixed (switchField()'s "mixed"): the things it sets differ, so it's neither
+   on nor off. It has a dash like a half-ticked box's, which is the knob itself,
+   waiting in the middle and clipped to the dash, so the checkbox's own isn't
+   drawn. It holds still while pressed. The first press opens the dash into
+   the knob, which then slides to on as any switch's does. */
+.form-switch .form-check-input:indeterminate::before {
+    width: calc(1em - 6px);
+    background-color: var(--accent-contrast);
+    clip-path: inset(calc(50% - 0.07em) calc(50% - 0.28em) round 0);
+    transform: translate(0.5em, -50%);
+}
+
+.form-switch .form-check-input:indeterminate::after {
+    content: none;
+}
+
+.form-switch .form-check-input.kit-from-mixed::before {
+    clip-path: inset(0 0 round 1em);
+    transition: clip-path var(--dur-micro) var(--ease-standard),
+                transform var(--dur-state) var(--ease-spring) var(--dur-micro),
+                width var(--dur-micro) var(--ease-standard);
+}
+
 /* Under forced colours (Windows' contrast themes), every background is drawn
    the same, which would hide the knob and the fill. The controls opt out, and
    take the contrast theme's own colours: its highlight where they're on.

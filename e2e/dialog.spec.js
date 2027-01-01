@@ -459,20 +459,24 @@ test("the demo's Advanced Options: an upload's options, Apply off while a value 
     await card.getByRole("button", { name: "Cancel" }).click();
     await card.getByRole("button", { name: "Retry" }).click();
     await card.getByRole("button", { name: "Advanced Options" }).click();
-    await expect(lifetime).toHaveValue("7");
+    // Its own options to start with: 12 hours, 1 download.
+    await expect(lifetime).toHaveValue("12");
     await lifetime.fill("2");
+    await dialog.getByRole("combobox", { name: "Unit" }).selectOption("days");
+    await downloads.fill("10");
     await dialog.getByRole("button", { name: "Apply" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(card.locator(".kit-card-settings")).toHaveText("2 Days · 10 Downloads");
 
-    // Bulk Edit: the selected uploads waiting to start, from the first's options (receipts.csv's, first on
-    // screen), set on each.
+    // Bulk Edit: the selected uploads waiting to start. Their lifetimes and downloads differ, and what's left
+    // as "(Mixed)" stays as it is on each (mixed-field.spec.js).
     await ready.locator(".kit-card-meta").click();
     await card.locator(".kit-card-meta").click({ modifiers: ["Control"] });
     await main.getByRole("group", { name: "clip.mp4", exact: true }).locator(".kit-card-meta").click({ modifiers: ["Control"] });
     await main.getByRole("button", { name: "Bulk Edit" }).click();
     await expect(dialog.locator(".kit-dialog-text")).toHaveText("For the 2 uploads selected.");
-    await expect(lifetime).toHaveValue("2");
+    await expect(lifetime).toHaveValue("");
+    await expect(lifetime).toHaveAttribute("placeholder", "(Mixed)");
     await expect(dialog.getByRole("combobox", { name: "Unit" })).toHaveValue("days");
     await downloads.fill("1");
     await dialog.getByRole("button", { name: "Apply" }).click();

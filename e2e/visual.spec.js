@@ -32,15 +32,16 @@
 //   its first field focused; and a wide one, Choose a Frame, its slider
 //   focused by keyboard, with a toast over it;
 // - the Queue with a file dragged over it, the box round its cards
-//   lit, and empty, its drop zone in the box's place;
+//   lit; the form for two uploads that differ, "(Mixed)" in its fields and a
+//   dash on its switch; and the Queue empty, its drop zone in the box's place;
 // - the sample player, in place of the demo's page: the dock
 //   (kit.ui.mountShell({ dock })) under its picture, Play focused by keyboard;
 //   and full screen, the dock floating over the picture.
-// All twenty-nine in the demo's accent, in the light and dark themes. The
+// All thirty in the demo's accent, in the light and dark themes. The
 // seven that show the most accent (the rail, Controls toggled, the Queue at
 // rest and selected, the bar and its panel, the form) again in each of the
 // three apps' accents (test/fixtures/accents/), in both themes; the player's
-// two in Diamond Media Player's. 104 images.
+// two in Diamond Media Player's. 106 images.
 //
 // So that an image only changes when the look does: the window's page is
 // 760 x 600 at a scale factor of 1, drawn without the GPU; motion is reduced, so every transition ends
@@ -397,9 +398,24 @@ const STATES = {
         await expect(main.locator("#queue-view")).toHaveClass(/drag-over/);
         await blur(main);
     },
-    "queue-empty": async (main, demo) => {
-        // Emptied from the menu: the drop zone in the box's place.
+    "form-mixed": async (main) => {
+        // The form for two uploads that differ: "(Mixed)" in its fields and a dash on its switch. receipts.csv has
+        // options of its own, and waits once it's cancelled and tried again.
         await dragOverQueue(main, "dragleave");
+        await expect(main.locator("#queue-view")).not.toHaveClass(/drag-over/);
+        const card = (name) => main.getByRole("group", { name, exact: true });
+        await card("receipts.csv").getByRole("button", { name: "Cancel" }).click();
+        await card("receipts.csv").getByRole("button", { name: "Retry" }).click();
+        await card("receipts.csv").locator(".kit-card-meta").click();
+        await card("printer-manual.pdf").locator(".kit-card-meta").click({ modifiers: ["Control"] });
+        await main.getByRole("button", { name: "Bulk Edit" }).click();
+        await expect(main.getByRole("checkbox", { name: "Allow Fallback" })).toBeVisible();
+        await main.mouse.move(0, 0);
+    },
+    "queue-empty": async (main, demo) => {
+        await main.keyboard.press("Escape");
+        await expect(main.locator("dialog[open]")).toHaveCount(0);
+        // Emptied from the menu: the drop zone in the box's place.
         await demo.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items[0].submenu.items.find((item) => item.label === "Empty Queue").click());
         await expect(main.locator("#queue-view .kit-drop-zone")).toBeVisible();
     },

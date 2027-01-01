@@ -58,7 +58,9 @@
 // (its name, lines, status dot, bar and buttons), kit.ui.cardGrid() lays a
 // list's cards out and selects them, kit.ui.bulkBar() acts on what's selected,
 // kit.ui.busy() shows a button doing what it says, kit.ui.switchField() is a
-// switch whose help line says what the state it's in does,
+// switch whose help line says what the state it's in does, and can be mixed,
+// kit.ui.mixedField() has a select or a box say "(Mixed)" where the things it
+// sets differ,
 // kit.ui.settingsCard() is one thing's settings, opened and closed by its
 // header bar, kit.ui.menuButton() is an icon button opening a menu of choices,
 // beside a card's select say, and kit.ui.stepSlider() is a choice of a few
@@ -2531,8 +2533,11 @@
 
     // -- The switch ------------------------------------------------------------------
 
+    /** What a field or a switch is when the things it sets differ. */
+    const MIXED = "mixed";
+
     /** How a help line mustn't start: it says what the state it's in does, not which state that is. */
-    const STATE_PREFIX = /^\s*(on|off)\s*:/i;
+    const STATE_PREFIX = /^\s*(on|off|mixed)\s*:/i;
 
     /**
      * A setting that's on or off (Download updates automatically): Bootstrap's
@@ -2542,14 +2547,20 @@
      * onChange(checked) is called when a person flips it (on change); set()
      * flips it, and its help, without calling it. The app disables it through
      * input.disabled.
+     *
+     * One switch for several things can be "mixed" where they differ: a dash in
+     * place of its knob, and help.mixed under it. The first press turns it on,
+     * the dash opening into the knob, and it's an ordinary switch from then. A
+     * switch is only ever on or off to a screen reader, so while it's mixed it's
+     * a checkbox, which can be.
      * @param {{
      *   id: string,
      *   label: string,
-     *   checked?: boolean,
-     *   help: { on: string, off: string },
+     *   checked?: boolean | "mixed",
+     *   help: { on: string, off: string, mixed?: string },
      *   onChange?: (checked: boolean) => void,
      * }} options
-     * @returns {{ element: HTMLElement, input: HTMLInputElement, set(checked: boolean): void }}
+     * @returns {{ element: HTMLElement, input: HTMLInputElement, readonly checked: boolean | "mixed", set(checked: boolean | "mixed"): void }}
      */
     function switchField(options = {}) {
         const fail = (message) => {
@@ -2563,12 +2574,12 @@
         const { id, label, checked = false, help, onChange } = options;
         if (!text(id) || /\s/.test(id)) fail("id must be the switch's id, with no spaces.");
         if (!text(label)) fail("label must be text.");
-        if (typeof checked !== "boolean") fail("checked must be true or false.");
-        if (help === null || typeof help !== "object" || Object.keys(help).some((key) => key !== "on" && key !== "off")) {
-            fail("help must be { on, off }: what the switch does in each state.");
+        if (typeof checked !== "boolean" && checked !== MIXED) fail('checked must be true, false or "mixed".');
+        if (help === null || typeof help !== "object" || Object.keys(help).some((key) => !["on", "off", MIXED].includes(key))) {
+            fail("help must be { on, off }, and mixed if it can be. Each says what the switch does in that state.");
         }
-        for (const key of ["on", "off"]) {
-            if (!text(help[key])) fail(`help.${key} must be text: what the switch does when it's ${key}.`);
+        for (const key of ["on", "off", ...(Object.hasOwn(help, MIXED) ? [MIXED] : [])]) {
+            if (!text(help[key])) fail(`help.${key} must be text that says what the switch does when it's ${key}.`);
             if (STATE_PREFIX.test(help[key])) fail(`help.${key} says what it does, without "On:" or "Off:".`);
         }
         if (onChange !== undefined && typeof onChange !== "function") fail("onChange must be a function, or left out.");
@@ -2579,22 +2590,116 @@
             el("div", { className: "form-check form-switch mb-0" }, [input, el("label", { className: "form-check-label", text: label, attrs: { for: id } })]),
             helpLine,
         ]);
-        const showHelp = () => {
-            helpLine.textContent = input.checked ? help.on : help.off;
+        const state = () => (input.indeterminate ? MIXED : input.checked);
+        /** Its help line, and what it is to a screen reader, for the state it's in. */
+        const show = () => {
+            const mixed = state() === MIXED;
+            helpLine.textContent = mixed ? help.mixed : input.checked ? help.on : help.off;
+            if (mixed) input.removeAttribute("role");
+            else input.setAttribute("role", "switch");
         };
 
+        // Its knob comes from the dash once: on the press that ends mixed.
+        const fromMixed = (on) => input.classList.toggle("kit-from-mixed", on);
+        input.addEventListener("transitionend", (event) => {
+            if (event.pseudoElement === "::before" && event.propertyName === "transform") fromMixed(false);
+        });
         input.addEventListener("change", () => {
-            showHelp();
+            // The browser has ended mixed by now, but the role still says it was.
+            fromMixed(input.getAttribute("role") !== "switch");
+            show();
             onChange?.(input.checked);
         });
 
         function set(value) {
-            if (typeof value !== "boolean") fail("set() takes true or false.");
-            input.checked = value;
-            showHelp();
+            if (typeof value !== "boolean" && value !== MIXED) fail('set() takes true, false or "mixed".');
+            if (value === MIXED && !Object.hasOwn(help, MIXED)) fail("help.mixed must be text that says what the switch does when it's mixed.");
+            fromMixed(false);
+            input.indeterminate = value === MIXED;
+            // Unchecked while it's mixed, so the first press turns it on.
+            input.checked = value === true;
+            show();
         }
         set(checked);
-        return { element, input, set };
+        return {
+            element,
+            input,
+            get checked() {
+                return state();
+            },
+            set,
+        };
+    }
+
+    // -- A mixed field ---------------------------------------------------------------
+
+    /** What a field says where the things it sets differ. */
+    const MIXED_TEXT = "(Mixed)";
+
+    /** The inputs someone types in, which can have a placeholder. */
+    const TYPED_INPUTS = ["text", "number", "search", "email", "url", "tel"];
+
+    /**
+     * One field for several things, which says "(Mixed)" where they differ, and
+     * knows whether the person left it so: the app then changes only what they
+     * changed. The app makes the control: a select, a text box or a number box.
+     *
+     * A select has "(Mixed)" chosen, which can't be chosen again. A box is empty
+     * with "(Mixed)" as its placeholder. mixed is true until something is chosen
+     * or typed. A number box emptied again is "(Mixed)" again, since nothing isn't
+     * a number. A text box emptied again is an empty text, and says so.
+     * @param {HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement} control
+     * @param {{ mixed?: boolean }} [options]
+     * @returns {{ control: HTMLElement, readonly mixed: boolean, set(mixed: boolean): void }}
+     */
+    function mixedField(control, options = {}) {
+        const fail = (message) => {
+            throw new Error(`kit.ui.mixedField(): ${message}`);
+        };
+        const select = control instanceof HTMLSelectElement;
+        const typed = control instanceof HTMLTextAreaElement || (control instanceof HTMLInputElement && TYPED_INPUTS.includes(control.type));
+        if ((!select && !typed) || (select && control.multiple)) fail("control must be a select, a text box or a number box.");
+        if (options === null || typeof options !== "object") fail("options must be { mixed }.");
+        const extra = Object.keys(options).find((key) => key !== "mixed");
+        if (extra !== undefined) fail(`it has no option "${extra}".`);
+        const { mixed = true } = options;
+        if (typeof mixed !== "boolean") fail("mixed must be true or false.");
+
+        // Hidden, so it's never in the list, only shown as chosen.
+        const option = select ? el("option", { text: MIXED_TEXT, attrs: { value: "", hidden: "" } }) : null;
+        const placeholder = select ? "" : control.placeholder;
+        let on = false;
+
+        const isMixed = () => {
+            if (select) return option.parentElement === control && option.selected;
+            // Text that isn't a number has no value either, but isn't nothing.
+            return on && control.value === "" && !control.validity.badInput;
+        };
+        function set(value) {
+            if (typeof value !== "boolean") fail("set() takes true or false.");
+            on = value;
+            if (select) {
+                if (value) {
+                    control.prepend(option);
+                    option.selected = true;
+                } else option.remove();
+                return;
+            }
+            if (value) control.value = "";
+            control.placeholder = value ? MIXED_TEXT : placeholder;
+        }
+        // Changed by the person: a select's and a text box's "(Mixed)" is over.
+        control.addEventListener(select ? "change" : "input", () => {
+            if (on && control.type !== "number" && !(select && isMixed())) set(false);
+        });
+        if (mixed) set(true);
+        return {
+            control,
+            get mixed() {
+                return isMixed();
+            },
+            set,
+        };
     }
 
     // -- The settings card -----------------------------------------------------------
@@ -3261,9 +3366,9 @@
     // cleared once the tick is drawn: a box checked by the page, or shown again
     // after being hidden, has its tick there already rather than drawn again.
 
-    /** Whether an element is one of Bootstrap's checkboxes, not a switch. */
+    /** Whether an element is one of Bootstrap's checkboxes, not a switch: a mixed one has no switch's role. */
     const isCheckbox = (el) => el instanceof HTMLInputElement && el.type === "checkbox"
-        && el.classList.contains("form-check-input") && el.getAttribute("role") !== "switch";
+        && el.classList.contains("form-check-input") && el.getAttribute("role") !== "switch" && !el.closest(".form-switch");
 
     document.addEventListener("change", (event) => {
         if (!isCheckbox(event.target)) return;
@@ -3275,7 +3380,7 @@
     }, true);
 
     window.kit = {
-        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, settingsCard, menuButton, stepSlider },
+        ui: { mountShell, toast, confirm, dialog, progress, actionBar, dropZone, busy, statusLine, card, cardGrid, bulkBar, switchField, mixedField, settingsCard, menuButton, stepSlider },
         format: { plural, countOf, groupDigits, formatBytes, formatEta, formatDuration, summarise },
         keys: { isTyping, onKey },
     };
