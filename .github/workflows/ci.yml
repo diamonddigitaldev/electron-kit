@@ -141,7 +141,7 @@ jobs:
     name: Electron tests (${{ matrix.os }})
     if: ${{ !inputs.update-visual-baselines }}
     runs-on: ${{ matrix.os }}
-    # The suite runs here unpackaged, and against the packaged demo in a job of
+    # The suite runs here unpackaged, and against the packaged demo in jobs of
     # its own: together they took 21 to 25 minutes, and a slow runner reached 30.
     timeout-minutes: 30
     strategy:
@@ -224,15 +224,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  # On Ubuntu the tests are split between two jobs, side by side: in one they
+  # took 22 to 26 minutes, and a slow runner reached 30. Each packages the demo
+  # itself, which is quicker than both waiting for a third job to do it. Windows
+  # takes 17 to 18 minutes, so it has one job, with no part.
   packaged:
-    name: Packaged demo (${{ matrix.os }})
+    name: Packaged demo (${{ matrix.os }}${{ matrix.part && format(', part {0} of 2', matrix.part) }})
     if: ${{ !inputs.update-visual-baselines }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest","part":1},{"os":"ubuntu-latest","part":2}]' || '[{"os":"ubuntu-latest","part":1},{"os":"ubuntu-latest","part":2},{"os":"windows-latest"}]') }}
     steps:
       # The same setup as the Electron tests above.
       - *checkout
@@ -340,12 +344,20 @@ jobs:
       # The same tests, against the packaged app: on Windows the unpacked app
       # the installer carries, on Linux the AppImage itself, which runs without
       # FUSE by extracting itself first.
+      #
+      # Playwright divides the spec files, in order, by their number of tests.
+      # The slowest come first, so the first part gets 41% of the tests, which
+      # takes about as long as the other 59%. Playwright doesn't document the
+      # weights. Without them the parts are uneven (about 14 and 9 minutes of
+      # tests), but every test still runs once.
       - name: Run the Electron tests against the packaged demo
         if: runner.os == 'Linux'
+        env:
+          PWTEST_SHARD_WEIGHTS: '41:59'
         run: |
           export KIT_DEMO_EXECUTABLE=$(ls demo/dist/*.AppImage)
           chmod +x "$KIT_DEMO_EXECUTABLE"
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" npx playwright test
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" npx playwright test --shard=${{ matrix.part }}/2
 
       - name: Run the Electron tests against the packaged demo
         if: runner.os == 'Windows'
